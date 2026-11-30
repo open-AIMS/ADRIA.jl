@@ -317,9 +317,6 @@ function strongest_source(g, indegree)::Vector{Int64}
     return strong_src
 end
 
-"""Fraction of its upper limit (1 / spectral radius) used for the attenuation factor of `out_spread`."""
-const OUT_SPREAD_FRACTION = 0.5
-
 function _spectral_radius(C::SparseMatrixCSC{Float64,Int64})::Float64
     n = size(C, 1)
     if n <= 200
@@ -338,26 +335,68 @@ function _spectral_radius(C::SparseMatrixCSC{Float64,Int64})::Float64
 end
 
 """
-    out_spread(conn::AbstractMatrix{<:Real}; fraction::Float64=OUT_SPREAD_FRACTION)::Vector{Float64}
+    _katz_score(C::SparseMatrixCSC{Float64,Int64}, alpha::Float64; tol=1e-12, max_iter=10_000)::Vector{Float64}
+
+Katz centrality of `C` minus its baseline of 1, i.e. the solution `s` of `s = α C (1 + s)`,
+found by fixed-point iteration. Each step is a sparse matrix-vector product, which is much
+cheaper than factorising `I - α C` when `C` is large.
+
+# Arguments
+- `C` : Transfer matrix without self links.
+- `alpha` : Attenuation factor, below `1 / ρ(C)` so that the iteration converges.
+- `tol` : Relative change of the score at which the iteration stops.
+- `max_iter` : Maximum number of iterations.
+
+# Returns
+Katz score of each location, before normalisation.
+"""
+function _katz_score(
+    C::SparseMatrixCSC{Float64,Int64}, alpha::Float64; tol::Float64=1e-12, max_iter::Int=10_000
+)::Vector{Float64}
+    n = size(C, 1)
+    score = zeros(n)
+    next = zeros(n)
+    x = ones(n)
+    for _ in 1:max_iter
+        mul!(next, C, x)
+        next .*= alpha
+
+        change = maximum(abs, next .- score)
+        score, next = next, score
+        x .= 1.0 .+ score
+        change <= tol * maximum(score) && return score
+    end
+
+    @warn "out_spread: Katz iteration did not converge in $max_iter iterations, `attenuation_fraction` may be too close to 1"
+    return score
+end
+
+"""
+    out_spread(conn::AbstractMatrix{<:Real}; attenuation_fraction::Float64=0.5)::Vector{Float64}
 
 How much each location spreads larvae through the connectivity network: Katz centrality of
-the raw transfer matrix without self links, ``x = 1 + \alpha C x`` with
-``\alpha = fraction / \rho(C)``, minus the baseline of 1 and divided by its maximum.
+the raw transfer matrix without self links, `x = 1 + α C x` with
+`α = f / ρ(C)` (`f` is `attenuation_fraction`), minus the baseline of 1 and divided by
+its maximum.
 
 Unlike `out_conn` of [`connectivity_strength`](@ref), the score does not depend on coral cover
-or area, so it is the same in every timestep and scenario. Walks of `k` links count
-`fraction^k` as much as a single link, so with the default `fraction` only the first few links
-matter, and locations that only send larvae to themselves score 0.
+or area, so it is the same in every timestep and scenario. Walks of `k` links count `f^k` as
+much as a single link, so with the default only the first few links matter, and locations that
+only send larvae to themselves score 0.
 
 # Arguments
 - `conn` : Transfer matrix, where `conn[i, j]` is the larval transfer from source `i` to sink `j`.
-- `fraction` : Attenuation factor as a fraction of its upper limit `1 / ρ(C)`, in (0, 1).
+- `attenuation_fraction` : Fraction `f` of the largest valid attenuation factor that is used,
+    so that `α = f / ρ(C)`, where `ρ(C)` is the spectral radius of `conn` without self
+    links. The Katz series only converges for `α < 1 / ρ(C)`, so `f` must be in (0, 1).
+    It sets how far the score looks along the network: `0.5` (default) is dominated by the
+    first 2 links, and values near 1 approach eigenvector centrality.
 
 # Returns
 Score in [0, 1] for each location. All zeros if no location sends larvae to another location.
 """
 function out_spread(
-    conn::AbstractMatrix{<:Real}; fraction::Float64=OUT_SPREAD_FRACTION
+    conn::AbstractMatrix{<:Real}; attenuation_fraction::Float64=0.5
 )::Vector{Float64}
     n = size(conn, 1)
     C = sparse(Float64.(conn))
@@ -370,8 +409,8 @@ function out_spread(
     rho = _spectral_radius(C)
     scale = rho > 1e-8 * bound ? rho : bound
 
-    alpha = fraction / scale
-    score = ((sparse(I, n, n) - alpha * C) \ ones(n)) .- 1.0
+    alpha = attenuation_fraction / scale
+    score = _katz_score(C, alpha)
 
     return score ./ maximum(score)
 end
