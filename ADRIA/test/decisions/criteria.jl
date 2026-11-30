@@ -75,11 +75,11 @@ end
 
     @testset "out_spread" begin
         # Independent reference: Katz centrality of the matrix without its diagonal
-        function reference(C; fraction=0.5)
+        function reference(C; attenuation_fraction=0.5)
             C0 = Matrix{Float64}(C)
             C0[diagind(C0)] .= 0.0
             rho = maximum(abs, eigvals(C0))
-            katz = (I - (fraction / rho) * C0) \ ones(size(C0, 1)) .- 1.0
+            katz = (I - (attenuation_fraction / rho) * C0) \ ones(size(C0, 1)) .- 1.0
             return katz ./ maximum(katz)
         end
 
@@ -146,9 +146,10 @@ end
         end
 
         @testset "Attenuation fraction" begin
-            @test ADRIA.out_spread(C; fraction=0.5) ≈ s
-            @test ADRIA.out_spread(C; fraction=0.9) ≈ reference(C; fraction=0.9)
-            @test ADRIA.out_spread(C; fraction=0.9) != s
+            @test ADRIA.out_spread(C; attenuation_fraction=0.5) ≈ s
+            @test ADRIA.out_spread(C; attenuation_fraction=0.9) ≈
+                  reference(C; attenuation_fraction=0.9)
+            @test ADRIA.out_spread(C; attenuation_fraction=0.9) != s
         end
     end
 
