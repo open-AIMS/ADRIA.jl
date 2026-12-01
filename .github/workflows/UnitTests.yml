@@ -67,7 +67,7 @@ jobs:
       - name: Save test environment
         # julia-actions/cache only handles the depot, so the resolved test environment
         # (Project + Manifest) is cached separately and shared with the shards.
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ADRIA/test/.testenv
           key: adria-testenv-${{ github.run_id }}
@@ -111,7 +111,7 @@ jobs:
           # the timeout, would otherwise be part of it and give each its own cache).
           include-matrix: false
       - name: Restore test environment from setup job
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ADRIA/test/.testenv
           key: adria-testenv-${{ github.run_id }}
