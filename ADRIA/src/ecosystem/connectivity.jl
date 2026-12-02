@@ -351,7 +351,8 @@ cheaper than factorising `I - α C` when `C` is large.
 Katz score of each location, before normalisation.
 """
 function _katz_score(
-    C::SparseMatrixCSC{Float64,Int64}, alpha::Float64; tol::Float64=1e-12, max_iter::Int=10_000
+    C::SparseMatrixCSC{Float64,Int64}, alpha::Float64; tol::Float64=1e-12,
+    max_iter::Int=10_000
 )::Vector{Float64}
     n = size(C, 1)
     score = zeros(n)
