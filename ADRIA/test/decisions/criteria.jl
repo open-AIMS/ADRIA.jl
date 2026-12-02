@@ -20,7 +20,9 @@ end
 
         @test_throws ArgumentError ADRIA.decision.Criterion(:not_a_criterion)
         @test_throws ArgumentError ADRIA.decision.Criterion(:heat_stress; name="Other")
-        @test_throws ArgumentError ADRIA.decision.Criterion(:heat_stress; description="Other")
+        @test_throws ArgumentError ADRIA.decision.Criterion(
+            :heat_stress; description="Other"
+        )
     end
 
     @testset "Weights are generated from the criteria lists" begin
@@ -45,7 +47,9 @@ end
             ])
         )
         @test ADRIA._GROUP_MEMBERS[:criteria_weights] == listed
-        @test all(startswith.(string.(ADRIA._CRITERIA_WEIGHT_GROUPS[:CAq_weights]), "iv_CAq_"))
+        @test all(
+            startswith.(string.(ADRIA._CRITERIA_WEIGHT_GROUPS[:CAq_weights]), "iv_CAq_")
+        )
     end
 
     @testset "out_spread weights" begin
@@ -55,7 +59,10 @@ end
             (ADRIA.LvMCriteriaWeights, 0.8, [0.5, 1.0])
         )
             weights = W()
-            p = getfield(weights, only(filter(f -> endswith(string(f), "_out_spread"), fieldnames(W))))
+            p = getfield(
+                weights,
+                only(filter(f -> endswith(string(f), "_out_spread"), fieldnames(W)))
+            )
 
             @test p.val == val
             @test collect(p.dist_params) == range
@@ -148,7 +155,7 @@ end
         @testset "Attenuation fraction" begin
             @test ADRIA.out_spread(C; attenuation_fraction=0.5) ≈ s
             @test ADRIA.out_spread(C; attenuation_fraction=0.9) ≈
-                  reference(C; attenuation_fraction=0.9)
+                reference(C; attenuation_fraction=0.9)
             @test ADRIA.out_spread(C; attenuation_fraction=0.9) != s
         end
     end
@@ -177,7 +184,8 @@ end
             Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
         )
 
-        for W in (ADRIA.CAqCriteriaWeights, ADRIA.FogCriteriaWeights, ADRIA.LvMCriteriaWeights)
+        for W in
+            (ADRIA.CAqCriteriaWeights, ADRIA.FogCriteriaWeights, ADRIA.LvMCriteriaWeights)
             expected_names = ADRIA.decision.criterion_names(W)
             expected_weights = Float64[row[f] for f in ADRIA.decision.criterion_fields(W)]
 
@@ -208,7 +216,8 @@ end
         # Keep every other location, to check the rows of out_spread follow the valid locations
         depth_ok = BitVector(isodd.(1:length(dom.loc_ids)))
 
-        for W in (ADRIA.CAqCriteriaWeights, ADRIA.FogCriteriaWeights, ADRIA.LvMCriteriaWeights)
+        for W in
+            (ADRIA.CAqCriteriaWeights, ADRIA.FogCriteriaWeights, ADRIA.LvMCriteriaWeights)
             pref, dm, _ = ADRIA.setup_guided_intervention(
                 dom, params, depth_ok, W, String.(dom.loc_ids), false, identity
             )
@@ -217,7 +226,7 @@ end
             @test size(dm.data, 1) == count(valid)
             @test :out_spread in pref.names
             @test dm.data[:, findfirst(==(:out_spread), pref.names)] ==
-                  ADRIA.location_out_spread(dom)[valid]
+                ADRIA.location_out_spread(dom)[valid]
         end
     end
 end

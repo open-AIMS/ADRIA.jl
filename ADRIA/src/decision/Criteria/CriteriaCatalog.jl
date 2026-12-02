@@ -161,7 +161,9 @@ function Criterion(name::Symbol; kwargs...)::Criterion
     overrides = NamedTuple(kwargs)
     for k in (:name, :description)
         haskey(overrides, k) && throw(
-            ArgumentError("`$k` of `$name` is set in `CRITERIA_CATALOG`, not per intervention")
+            ArgumentError(
+                "`$k` of `$name` is set in `CRITERIA_CATALOG`, not per intervention"
+            )
         )
     end
 
