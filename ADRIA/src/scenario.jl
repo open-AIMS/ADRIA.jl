@@ -791,8 +791,8 @@ function run_model(
             build_CAq_strategy
         )
         Fog_pref, Fog_decision_mat, Fog_strategy = setup_guided_intervention(
-            domain, param_set, depth_criteria, FogCriteriaWeights, domain.Fog_target_locations,
-            is_fogging, build_Fog_strategy
+            domain, param_set, depth_criteria, FogCriteriaWeights,
+            domain.Fog_target_locations, is_fogging, build_Fog_strategy
         )
         LvM_pref, LvM_decision_mat, LvM_strategy = setup_guided_intervention(
             domain, param_set, depth_criteria, LvMCriteriaWeights, LvM_t_locs,

@@ -1,4 +1,6 @@
-const CRITERIA_SETS = Dict{DataType,@NamedTuple{prefix::String, criteria::Vector{Criterion}}}()
+const CRITERIA_SETS = Dict{
+    DataType,@NamedTuple{prefix::String,criteria::Vector{Criterion}}
+}()
 
 """
     _factor_expr(spec::NamedTuple, label::AbstractString)::Expr
@@ -56,7 +58,8 @@ function _define_criteria_weights!(
 
 Criteria weights for $(lowercase(label)) interventions."
     crit = collect(Criterion, criteria)
-    allunique(c.name for c in crit) || throw(ArgumentError("Duplicate criteria in `$type_name`"))
+    allunique(c.name for c in crit) ||
+        throw(ArgumentError("Duplicate criteria in `$type_name`"))
 
     fields = [
         Expr(
