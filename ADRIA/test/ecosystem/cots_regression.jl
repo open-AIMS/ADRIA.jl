@@ -44,7 +44,7 @@ const EXPECTED = Dict{String,NTuple{3,Float64}}(
     "pkg_cover3" => (69.43799498683074, 0.0, 0.44789180159568787),
     "pkg_pop4" => (549.6244767380778, 0.0, 7.249293327331543),
     "pkg_cover4" => (70.73443092746311, 0.0, 0.44789180159568787),
-    "pkg_cover_off" => (146.93563956409344, 0.0, 0.5696336030960083),
+    "pkg_cover_off" => (146.93563956409344, 0.0, 0.5696336030960083)
 )
 @testset "COTS regression (fixed seeds)" begin
     # (sum, minimum, maximum) of an array, accumulated in Float64
