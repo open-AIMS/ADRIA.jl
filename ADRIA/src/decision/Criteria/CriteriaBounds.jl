@@ -8,6 +8,10 @@
 # All other methods (COCOSO, MAIRCA, MOORA, PIV, VIKOR) ignore them and scale each criterion
 # by the values of the decision matrix they are given. To make another method use bounds,
 # add it to `use_bounds` and handle the `bounds` keyword in its `solve` method.
+#
+# They are limits that values cannot exceed, not the range values usually take, so that
+# a score never depends on the other locations. The cost is weight fidelity: a criterion that
+# reaches only part of its bounds counts for less in SPOTIS than its weight says.
 
 """
 Degree Heating Weeks (DHW) at which the heat stress criterion saturates. DHW above this value
@@ -56,12 +60,12 @@ _unit_bounds(dom, params::YAXArray)::Tuple{Float64,Float64} = (0.0, 1.0)
 """
     _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
 
-Bounds of `heat_stress`, the projection of the DHW (see `weighted_projection`): none to the
-highest value the projection can take, that of DHW at `HEAT_SATURATION` (the cap applied
-before the projection) in a window of one timestep, see [`max_projection`](@ref).
+Bounds of `heat_stress`, the projection of the DHW (see `weighted_projection`): none to
+`HEAT_SATURATION`, the cap applied before the projection. The projection is a weighted
+root mean square of the capped values of its window, so it never exceeds the cap.
 """
 function _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
-    return (0.0, max_projection(HEAT_SATURATION))
+    return (0.0, HEAT_SATURATION)
 end
 
 """

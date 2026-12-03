@@ -218,7 +218,7 @@ Determine in/out degree centralities for all nodes.
 # Returns
 NamedTuple:
 - `in_conn` : Locations ranked by incoming connectivity
-- `out_conn` : Locations ranked by outgoing connectivity
+- `out_conn` : Outgoing connectivity of each location, scaled so that the maximum is 1
 - `network` : Generated graph network
 """
 function connectivity_strength(
@@ -240,6 +240,14 @@ function connectivity_strength(
         out_method(g)
     catch
         custom_indegree_centrality(g)
+    end
+
+    # The eigenvector has unit norm, so its entries are about 1/sqrt(n_locs). Scaling by the
+    # maximum puts `out_conn` in [0, 1], with 1 at the strongest location, so that its
+    # criterion bounds are (0, 1).
+    max_C2 = maximum(C2)
+    if max_C2 > 0.0
+        C2 = C2 ./ max_C2
     end
 
     return (in_conn=C1, out_conn=C2, network=g)
