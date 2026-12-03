@@ -234,3 +234,141 @@ if hasmethod(
         )
     end
 end  # hasmethod guard
+
+@testset "SPOTIS with anchors" begin
+    crit_names = [:depth, :heat_stress]
+    locs = [:loc1, :loc2, :loc3]
+    anchors = Dict(:depth => (0.0, 10.0), :heat_stress => (0.0, 1.0))
+    data = [10.0 0.0; 5.0 0.5; 0.0 1.0]
+    dm = ADRIA.decision_matrix(locs, crit_names, data)
+    dp = ADRIA.decision.DecisionPreferences(crit_names, [1.0, 1.0], [maximum, minimum])
+    method = JMcDM.SPOTIS.SpotisMethod
+
+    @testset "Registered, and the only method that uses anchors" begin
+        @test method in ADRIA.decision.mcda_methods()
+        @test "SPOTIS" in ADRIA.decision.mcda_method_names()
+        @test ADRIA.decision.use_anchor(method)
+        @test !ADRIA.decision.use_anchor(JMcDM.MOORA.MooraMethod)
+        @test !ADRIA.decision.use_anchor(nothing)
+    end
+
+    @testset "Scores and ranks with anchors" begin
+        res = ADRIA.decision.criteria_aggregated_scores(dp, dm, method; anchors=anchors)
+        @test res.scores ≈ [0.0, 0.5, 1.0]
+        @test res.bestIndex == 1
+        @test ADRIA.decision.rank_by_index(dp, dm, method; anchors=anchors) == [1, 2, 3]
+        @test ADRIA.decision.select_locations(dp, dm, method, 2; anchors=anchors) ==
+            [:loc1, :loc2]
+
+        direct = JMcDM.SPOTIS.spotis(
+            data, dp.weights, dp.directions; lowerbounds=[0.0, 0.0], upperbounds=[10.0, 1.0]
+        )
+        @test res.scores ≈ direct.scores
+    end
+
+    @testset "Anchors make a location's score independent of the others" begin
+        full = ADRIA.decision.criteria_aggregated_scores(
+            dp, dm, method; anchors=anchors
+        ).scores
+        subset = ADRIA.decision.criteria_aggregated_scores(
+            dp, dm[1:2, :], method; anchors=anchors
+        ).scores
+        @test subset ≈ full[1:2]
+
+        # Without anchors SPOTIS scales by the minimum and maximum of the matrix
+        unanchored =
+            ADRIA.decision.criteria_aggregated_scores(dp, dm[1:2, :], method).scores
+        @test !(unanchored ≈ full[1:2])
+    end
+
+    @testset "Other methods ignore the anchors" begin
+        for m in (JMcDM.MAIRCA.MaircaMethod, JMcDM.MOORA.MooraMethod)
+            @test ADRIA.decision.criteria_aggregated_scores(dp, dm, m; anchors=anchors).scores ≈
+                ADRIA.decision.criteria_aggregated_scores(dp, dm, m).scores
+        end
+    end
+
+    @testset "A misspelled keyword is an error, not silently ignored" begin
+        for m in (method, JMcDM.MOORA.MooraMethod)
+            @test_throws MethodError ADRIA.decision.criteria_aggregated_scores(
+                dp, dm, m; anchor=anchors
+            )
+        end
+    end
+
+    @testset "A criterion without anchors is an error" begin
+        @test_throws ArgumentError ADRIA.decision.criteria_aggregated_scores(
+            dp, dm, method; anchors=Dict(:depth => (0.0, 10.0))
+        )
+    end
+end
+
+@testset "Saturation of criteria" begin
+    @testset "Coral cover is capped in the decision matrix" begin
+        dm = ADRIA.decision_matrix(
+            [:loc1, :loc2], [:coral_cover, :depth]; coral_cover=[0.3, 0.9], depth=[1.0, 2.0]
+        )
+        @test dm.data[:, 1] ≈
+            [0.3, ADRIA.decision.COVER_SATURATION]
+        @test dm.data[:, 2] ≈ [1.0, 2.0]
+    end
+
+    @testset "DHW is capped before the projection" begin
+        dhw = [10.0 45.0; 50.0 5.0; 20.0 31.0]
+        decay = [1.0, 0.9, 0.8]
+        capped = ADRIA.decision.weighted_projection(
+            dhw, 1, 2, decay, 3; cap=ADRIA.decision.HEAT_SATURATION
+        )
+        expected = ADRIA.decision.weighted_projection(
+            min.(dhw, ADRIA.decision.HEAT_SATURATION), 1, 2, decay, 3
+        )
+        @test capped ≈ expected
+        @test ADRIA.decision.weighted_projection(dhw, 1, 2, decay, 3) != capped
+    end
+
+    @testset "The maximum of a projection is not exceeded" begin
+        cap = ADRIA.decision.HEAT_SATURATION
+        peak = ADRIA.decision.max_projection(cap)
+        @test 0.0 < peak <= cap
+
+        dhw = fill(cap, 30, 1)
+        dhw[2:2:end] .= 0.0
+        for confidence in (0.0, 0.5, 1.0), horizon in (0, 1, 5, 20), tstep in (1, 15, 30)
+            decay = ADRIA.decision.build_decay(horizon, confidence)
+            proj = ADRIA.decision.weighted_projection(
+                dhw, tstep, horizon, decay, 30; cap=cap
+            )
+            @test all(proj .<= peak + 1e-9)
+        end
+
+        # A window of one timestep reaches it
+        decay = ADRIA.decision.build_decay(0, 0.3)
+        @test ADRIA.decision.weighted_projection(fill(cap, 5, 1), 1, 0, decay, 5)[1] ≈ peak
+    end
+
+    @testset "Anchors of the criteria" begin
+        dom = ADRIA_DOM_45
+        scens = ADRIA.sample_guided(dom, 2^2)
+        cube = ADRIA.DataCube(
+            Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
+        )
+        params = cube[1, :]
+
+        for W in
+            (ADRIA.CAqCriteriaWeights, ADRIA.FogCriteriaWeights, ADRIA.LvMCriteriaWeights)
+            anchors = ADRIA.decision.criteria_anchors(W, dom, params)
+            @test Set(keys(anchors)) == Set(ADRIA.decision.criterion_names(W))
+            @test all(lo <= hi for (lo, hi) in values(anchors))
+
+            # The upper anchors are the saturation values the criteria are capped at
+            @test anchors[:heat_stress] ==
+                (0.0, ADRIA.decision.max_projection(ADRIA.decision.HEAT_SATURATION))
+            @test anchors[:coral_cover] == (0.0, ADRIA.decision.COVER_SATURATION)
+
+            depth_min = Float64(scens[1, :depth_min])
+            depth_offset = Float64(scens[1, :depth_offset])
+            @test anchors[:depth] == (depth_min, depth_min + depth_offset)
+            @test 0.0 < anchors[:in_connectivity][2] <= 1.0
+        end
+    end
+end

@@ -146,6 +146,14 @@ function rank_locations(
         end
 
         MCDA_approach = mcda_methods()[Int64(scen[factors = At("mcda_method")][1])]
+        MCDA_anchors = if use_anchor(MCDA_approach)
+            (
+                CAq=criteria_anchors(CAqCriteriaWeights, dom, scen),
+                Fog=criteria_anchors(FogCriteriaWeights, dom, scen)
+            )
+        else
+            (CAq=nothing, Fog=nothing)
+        end
 
         CAq_pref = DecisionPreferences(CAqCriteriaWeights, dom, scen)
         Fog_pref = DecisionPreferences(FogCriteriaWeights, dom, scen)
@@ -168,7 +176,9 @@ function rank_locations(
             wave_scens .= 0.0
         end
 
-        dhw_projection = weighted_projection(dhw_scens, 1, plan_horizon, decay, 75)
+        dhw_projection = weighted_projection(
+            dhw_scens, 1, plan_horizon, decay, 75; cap=HEAT_SATURATION
+        )
         wave_projection = weighted_projection(wave_scens, 1, plan_horizon, decay, 75)
 
         # Create shared decision matrix
@@ -196,7 +206,8 @@ function rank_locations(
                 CAq_decision_mat,
                 MCDA_approach,
                 considered_CAq_locs,
-                min_locs
+                min_locs;
+                anchors=MCDA_anchors.CAq
             )
 
             if !isempty(selected_CAq_ranks)
@@ -221,7 +232,8 @@ function rank_locations(
                 coral_cover=sum_cover[valid_Fog_locs]
             )
             selected_Fog_ranks = select_locations(
-                Fog_pref, Fog_decision_mat, MCDA_approach, min_locs
+                Fog_pref, Fog_decision_mat, MCDA_approach, min_locs;
+                anchors=MCDA_anchors.Fog
             )
             if !isempty(selected_Fog_ranks)
                 ranks_store[

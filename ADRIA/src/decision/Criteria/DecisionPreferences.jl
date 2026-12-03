@@ -102,6 +102,11 @@ function update_criteria_values!(dm::YAXArray, values::Matrix)::Nothing
 end
 function update_criteria_values!(dm::YAXArray; kwargs...)::Nothing
     for (criteria_name, value) in kwargs
+        # Saturate criteria that have a cap (see `CRITERIA_CAPS`)
+        if haskey(CRITERIA_CAPS, criteria_name)
+            value = min.(value, CRITERIA_CAPS[criteria_name])
+        end
+
         # Convert Vector to appropriate format for YAXArray assignment
         if isa(value, Vector)
             # For vectors, materialize and assign element-wise to avoid broadcast issues with YAXArrays
@@ -135,31 +140,71 @@ function filter_criteria(prefs::T, remove::Vector)::T where {T<:DecisionPreferen
 end
 
 """
-    solve(dp::T, dm::YAXArray, method::DataType) where {T<:DecisionPreference}
-    solve(dp::T, dm::YAXArray, method::Function) where {T<:DecisionPreference}
+    solve(
+        dp::T, dm::YAXArray, method::DataType; anchors::OptionalAnchors=nothing
+    ) where {T<:DecisionPreference}
+    solve(
+        dp::T, dm::YAXArray, method::Function; anchors::OptionalAnchors=nothing
+    ) where {T<:DecisionPreference}
+    solve(
+        dp::T,
+        dm::YAXArray,
+        ::Type{JMcDM.SPOTIS.SpotisMethod};
+        anchors::OptionalAnchors=nothing
+    ) where {T<:DecisionPreference}
 
 # Arguments
 - `dp` : DecisionPreference
 - `dm` : the decision matrix to assess
 - `method` : An MCDA method provided by the JMcDM package
+- `anchors` : SPOTIS only. Criterion name => `(lo, hi)`, see [`criteria_anchors`](@ref). With
+    them every criterion is scaled by fixed bounds, so a value means the same in every
+    decision matrix. Without them SPOTIS scales each criterion by its minimum and maximum
+    in `dm`. Must cover every criterion of `dm`. Ignored by the other methods, so the same
+    call works for any method.
 
 # Returns
 JMcDM result type (to confirm)
 """
 function solve(
-    dp::T, dm::YAXArray, method::DataType
+    dp::T, dm::YAXArray, method::DataType; anchors::OptionalAnchors=nothing
 ) where {T<:DecisionPreference}
     return mcdm(MCDMSetting(dm.data, dp.weights, dp.directions), method())
 end
 function solve(
-    dp::T, dm::YAXArray, ::Type{JMcDM.MOORA.MooraMethod}
+    dp::T, dm::YAXArray, ::Type{JMcDM.MOORA.MooraMethod}; anchors::OptionalAnchors=nothing
 ) where {T<:DecisionPreference}
     # `mcdm(..., MooraMethod())` ignores the method stored in `MooraMethod` and runs
     # JMcDM's default `:reference` form, so the ratio form is requested explicitly.
     return JMcDM.MOORA.moora(Matrix(dm.data), dp.weights, dp.directions; method=:ratio)
 end
 function solve(
-    dp::T, dm::YAXArray, method::Function
+    dp::T,
+    dm::YAXArray,
+    ::Type{JMcDM.SPOTIS.SpotisMethod};
+    anchors::OptionalAnchors=nothing
+) where {T<:DecisionPreference}
+    data = Matrix{Float64}(dm.data)
+    if isnothing(anchors)
+        return JMcDM.SPOTIS.spotis(data, dp.weights, dp.directions)
+    end
+
+    criteria = Vector{Symbol}(Symbol.(collect(dm.criteria.val)))
+    missing_anchors = filter(c -> !haskey(anchors, c), criteria)
+    if !isempty(missing_anchors)
+        throw(ArgumentError("No anchors for the criteria $(missing_anchors)"))
+    end
+
+    return JMcDM.SPOTIS.spotis(
+        data,
+        dp.weights,
+        dp.directions;
+        lowerbounds=Float64[anchors[c][1] for c in criteria],
+        upperbounds=Float64[anchors[c][2] for c in criteria]
+    )
+end
+function solve(
+    dp::T, dm::YAXArray, method::Function; anchors::OptionalAnchors=nothing
 ) where {T<:DecisionPreference}
     return method(dm.data, dp.weights, dp.directions)
 end
@@ -175,14 +220,15 @@ Note: Ignores constant criteria values.
 - `dp` : DecisionPreferences
 - `dm` : The decision matrix to assess
 - `method` : An MCDA method provided by the JMcDM package
+- `anchors` : Passed to [`solve`](@ref); only SPOTIS uses them
 
 # Returns
 Index of locations ordered by their rank
 """
 function rank_by_index(
-    dp::T, dm::YAXArray, method::Union{Function,DataType}
+    dp::T, dm::YAXArray, method::Union{Function,DataType}; anchors::OptionalAnchors=nothing
 )::Vector{Int64} where {T<:DecisionPreference}
-    decision_results = criteria_aggregated_scores(dp, dm, method)
+    decision_results = criteria_aggregated_scores(dp, dm, method; anchors=anchors)
     is_maximal = decision_results.bestIndex == argmax(decision_results.scores)
     return sortperm(decision_results.scores; rev=is_maximal)
 end
@@ -198,12 +244,13 @@ Note: Ignores constant criteria values.
 - `dp` : DecisionPreferences
 - `dm` : The decision matrix to assess
 - `method` : An MCDA method provided by the JMcDM package
+- `anchors` : Passed to [`solve`](@ref); only SPOTIS uses them
 
 # Returns
 Returns raw aggreagted score for a set of locations
 """
 function criteria_aggregated_scores(
-    dp::T, dm::YAXArray, method::Union{Function,DataType}
+    dp::T, dm::YAXArray, method::Union{Function,DataType}; anchors::OptionalAnchors=nothing
 )::NamedTuple where {T<:DecisionPreference}
     # Identify valid, non-constant, columns for use in MCDA
     is_const = Bool[length(x) == 1 for x in unique.(eachcol(dm.data))]
@@ -219,7 +266,7 @@ function criteria_aggregated_scores(
     end
 
     # Assess decision matrix only using valid (non-constant) criteria
-    res = solve(dp, dm[criteria = .!is_const], method)
+    res = solve(dp, dm[criteria = .!is_const], method; anchors=anchors)
 
     if all(isnan.(res.scores))
         # This may happen if there are constants in the decision matrix
@@ -240,16 +287,21 @@ Returns the selected location names ordered by their rank.
 - `dm` : The decision matrix to assess
 - `method` : An MCDA method provided by the JMcDM package
 - `min_locs` : Minimum number of locations to select
+- `anchors` : Passed to [`solve`](@ref); only SPOTIS uses them
 
 # Returns
 Name of selected locations ordered by their rank
 """
 function select_locations(
-    dp::T, dm::YAXArray, method::Union{Function,DataType}, min_locs::Int64
+    dp::T,
+    dm::YAXArray,
+    method::Union{Function,DataType},
+    min_locs::Int64;
+    anchors::OptionalAnchors=nothing
 )::Vector{<:Union{String,Symbol,Int64}} where {T<:DecisionPreference}
     local rank_idx
     try
-        rank_idx = rank_by_index(dp, dm, method)
+        rank_idx = rank_by_index(dp, dm, method; anchors=anchors)
     catch err
         if err isa DomainError
             # Return empty matrix to signify no ranks
@@ -297,6 +349,7 @@ selected_locs = select_locations(
 - `method` : An MCDA method provided by the JMcDM package
 - `considered_locs` : Locations to consider for selection
 - `min_locs` : Minimum number of locations to select
+- `anchors` : Passed to [`solve`](@ref); only SPOTIS uses them
 
 # Returns
 Name of selected locations ordered by their rank
@@ -306,13 +359,14 @@ function select_locations(
     dm::YAXArray,
     method::Union{Function,DataType},
     considered_locs::Vector{<:Union{Int64,String,Symbol}},
-    min_locs::Int64
+    min_locs::Int64;
+    anchors::OptionalAnchors=nothing
 )::Vector{<:Union{String,Symbol,Int64}} where {T<:DecisionPreference}
     if length(considered_locs) == 0
         return String[]
     end
 
-    return select_locations(dp, dm, method, min_locs)
+    return select_locations(dp, dm, method, min_locs; anchors=anchors)
 end
 
 """
