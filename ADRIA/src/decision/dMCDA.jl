@@ -193,7 +193,9 @@ Highest value `weighted_projection` can give for environmental data that is at m
 `max_value`. It is reached when the window has a single timestep (`planning_horizon` of 0, or
 the last timesteps of a simulation), where the projection is the value weighted by
 `decay[1]`. With more timesteps the projection is `0.5 * mean + 0.5 * std` of the weighted
-values, which is lower. `decay[1]` is the same for any `projection_confidence`.
+values, which is lower (at most about 0.7 of `max_value`). `decay[1]` is the same for any
+`projection_confidence`. It is a bound that is valid for every scenario, not the range the
+projection usually takes.
 
 # Arguments
 - `max_value` : Highest value of the environmental data, e.g. `HEAT_SATURATION` for DHW

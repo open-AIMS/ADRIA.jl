@@ -8,6 +8,12 @@
 # All other methods (COCOSO, MAIRCA, MOORA, PIV, VIKOR) ignore them and scale each criterion
 # by the values of the decision matrix they are given. To make another method use anchors,
 # add it to `use_anchor` and handle the `anchors` keyword in its `solve` method.
+#
+# The anchors are bounds that values cannot exceed, not the range they usually take, so that
+# a score never depends on the other locations. The cost is weight fidelity: a criterion that
+# reaches only part of its anchors (e.g. `heat_stress` and `wave_stress` when `plan_horizon`
+# is above 0, where the projection is at most about 0.7 of the upper anchor) counts for
+# less in SPOTIS than its weight says.
 
 """
 Degree Heating Weeks (DHW) at which the heat stress criterion saturates. DHW above this value
