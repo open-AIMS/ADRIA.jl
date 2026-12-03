@@ -296,6 +296,27 @@ end  # hasmethod guard
         end
     end
 
+    @testset "Values outside the anchors are an error" begin
+        for bad in ([11.0 0.0; 5.0 0.5; 0.0 1.0], [10.0 0.0; 5.0 0.5; -0.1 1.0],
+            [10.0 0.0; 5.0 1.2; 0.0 1.0])
+            bad_dm = ADRIA.decision_matrix(locs, crit_names, bad)
+            @test_throws ArgumentError ADRIA.decision.criteria_aggregated_scores(
+                dp, bad_dm, method; anchors=anchors
+            )
+        end
+
+        # Values on the anchors, and floating point noise, are fine
+        edge = [10.0 + 1e-12 0.0; 5.0 0.5; 0.0 1.0]
+        edge_dm = ADRIA.decision_matrix(locs, crit_names, edge)
+        @test ADRIA.decision.criteria_aggregated_scores(
+            dp, edge_dm, method; anchors=anchors
+        ) isa NamedTuple
+
+        # Without anchors there is nothing to check against
+        wide = ADRIA.decision_matrix(locs, crit_names, [50.0 0.0; 5.0 0.5; 0.0 1.0])
+        @test ADRIA.decision.criteria_aggregated_scores(dp, wide, method) isa NamedTuple
+    end
+
     @testset "A criterion without anchors is an error" begin
         @test_throws ArgumentError ADRIA.decision.criteria_aggregated_scores(
             dp, dm, method; anchors=Dict(:depth => (0.0, 10.0))

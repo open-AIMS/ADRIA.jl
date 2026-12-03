@@ -160,8 +160,9 @@ end
 - `anchors` : SPOTIS only. Criterion name => `(lo, hi)`, see [`criteria_anchors`](@ref). With
     them every criterion is scaled by fixed bounds, so a value means the same in every
     decision matrix. Without them SPOTIS scales each criterion by its minimum and maximum
-    in `dm`. Must cover every criterion of `dm`. Ignored by the other methods, so the same
-    call works for any method.
+    in `dm`. Must cover every criterion of `dm`, and the values of `dm` must be within them
+    (see [`check_within_anchors`](@ref)). Ignored by the other methods, so the same call
+    works for any method.
 
 # Returns
 JMcDM result type (to confirm)
@@ -195,12 +196,12 @@ function solve(
         throw(ArgumentError("No anchors for the criteria $(missing_anchors)"))
     end
 
+    lower = Float64[anchors[c][1] for c in criteria]
+    upper = Float64[anchors[c][2] for c in criteria]
+    check_within_anchors(data, criteria, lower, upper)
+
     return JMcDM.SPOTIS.spotis(
-        data,
-        dp.weights,
-        dp.directions;
-        lowerbounds=Float64[anchors[c][1] for c in criteria],
-        upperbounds=Float64[anchors[c][2] for c in criteria]
+        data, dp.weights, dp.directions; lowerbounds=lower, upperbounds=upper
     )
 end
 function solve(
