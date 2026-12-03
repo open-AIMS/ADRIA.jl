@@ -154,3 +154,50 @@ function criteria_bounds(
 
     return bounds
 end
+
+"""
+    check_within_bounds(
+        data::AbstractMatrix{Float64},
+        criteria::Vector{Symbol},
+        lower::Vector{Float64},
+        upper::Vector{Float64}
+    )::Nothing
+
+Check that every value of a decision matrix is within the bounds of its criterion. SPOTIS
+measures the distance to the best bound, so a value beyond it would be penalised instead
+of rewarded and the ranking would silently invert. A value outside its bounds is a fault of
+the rule of the bounds or of the saturation of the criterion, so it is an error, not
+clamped.
+`NaN` values are ignored. A tolerance of `1e-9` of the span absorbs floating point error.
+
+# Arguments
+- `data` : Decision matrix values (locations x criteria)
+- `criteria` : Name of each criterion (column)
+- `lower` : Lower bound of each criterion
+- `upper` : Upper bound of each criterion
+
+# Throws
+`ArgumentError` naming the first criterion with values outside its bounds.
+"""
+function check_within_bounds(
+    data::AbstractMatrix{Float64},
+    criteria::Vector{Symbol},
+    lower::Vector{Float64},
+    upper::Vector{Float64}
+)::Nothing
+    for (j, name) in enumerate(criteria)
+        tol = 1e-9 * max(upper[j] - lower[j], 1.0)
+        col = view(data, :, j)
+        lo_val, hi_val = extrema(v for v in col if !isnan(v))
+        if lo_val < lower[j] - tol || hi_val > upper[j] + tol
+            throw(
+                ArgumentError(
+                    "Values of `$name` ($lo_val to $hi_val) are outside its bounds " *
+                    "($(lower[j]), $(upper[j]))"
+                )
+            )
+        end
+    end
+
+    return nothing
+end
