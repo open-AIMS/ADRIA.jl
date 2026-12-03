@@ -724,6 +724,17 @@ function run_model(
         MCDA_approach = nothing
     end
 
+    # Fixed bounds of the criteria, only for methods that use them (SPOTIS)
+    MCDA_bounds = if decision.use_bounds(MCDA_approach)
+        (
+            CAq=decision.criteria_bounds(CAqCriteriaWeights, domain, param_set),
+            Fog=decision.criteria_bounds(FogCriteriaWeights, domain, param_set),
+            LvM=decision.criteria_bounds(LvMCriteriaWeights, domain, param_set)
+        )
+    else
+        (CAq=nothing, Fog=nothing, LvM=nothing)
+    end
+
     # Number of time steps in environmental layers to look ahead when making decisions
     plan_horizon::Int64 = Int64(param_set[At("plan_horizon")])
 
@@ -1054,7 +1065,7 @@ function run_model(
     # mutated in place by the phases
     intervention_state = (;
         # Domain, run mode and random numbers
-        domain, is_guided, MCDA_approach, rng,
+        domain, is_guided, MCDA_approach, MCDA_bounds, rng,
 
         # Projections and current state
         current_loc_cover, dhw_projection, leftover_space_m²,

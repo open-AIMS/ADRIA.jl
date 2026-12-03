@@ -48,6 +48,8 @@ export
     weighted_projection,
     identify_within_depth_bounds,
     mcda_methods,
+    criteria_bounds,
+    use_bounds,
     # Strategies
     DECISION_STRATEGY,
     is_reactive,

@@ -142,6 +142,14 @@ function rank_locations(
 
         MCDA_approach = mcda_methods()[Int64(scen[factors = At("mcda_method")][1])]
         min_locs = min_iv_locs[scen_idx]
+        MCDA_bounds = if use_bounds(MCDA_approach)
+            (
+                CAq=criteria_bounds(CAqCriteriaWeights, dom, scen),
+                Fog=criteria_bounds(FogCriteriaWeights, dom, scen)
+            )
+        else
+            (CAq=nothing, Fog=nothing)
+        end
 
         CAq_pref = DecisionPreferences(CAqCriteriaWeights, dom, scen)
         Fog_pref = DecisionPreferences(FogCriteriaWeights, dom, scen)
@@ -156,7 +164,9 @@ function rank_locations(
             dhw_scens .= 0.0
         end
 
-        dhw_projection = weighted_projection(dhw_scens, 1, plan_horizon, size(dhw_scens, 1))
+        dhw_projection = weighted_projection(
+            dhw_scens, 1, plan_horizon, size(dhw_scens, 1); cap=HEAT_SATURATION
+        )
 
         # Create shared decision matrix
         # Ignore locations that cannot support corals or are out of depth bounds
@@ -181,7 +191,8 @@ function rank_locations(
                 CAq_decision_mat,
                 MCDA_approach,
                 considered_CAq_locs,
-                min_locs
+                min_locs;
+                bounds=MCDA_bounds.CAq
             )
 
             if !isempty(selected_CAq_ranks)
@@ -205,7 +216,8 @@ function rank_locations(
                 coral_cover=sum_cover[valid_Fog_locs]
             )
             selected_Fog_ranks = select_locations(
-                Fog_pref, Fog_decision_mat, MCDA_approach, min_locs
+                Fog_pref, Fog_decision_mat, MCDA_approach, min_locs;
+                bounds=MCDA_bounds.Fog
             )
             if !isempty(selected_Fog_ranks)
                 ranks_store[

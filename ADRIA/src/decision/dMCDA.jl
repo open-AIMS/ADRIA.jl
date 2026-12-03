@@ -21,7 +21,8 @@ function mcda_methods()
         JMcDM.MAIRCA.MaircaMethod,
         JMcDM.MOORA.MooraMethod,
         JMcDM.PIV.PIVMethod,
-        JMcDM.VIKOR.VikorMethod
+        JMcDM.VIKOR.VikorMethod,
+        JMcDM.SPOTIS.SpotisMethod
     ]
 end
 
@@ -132,7 +133,8 @@ end
         env_data::AbstractMatrix,
         tstep::Int64,
         plan_horizon::Int64,
-        timeframe::Int64
+        timeframe::Int64;
+        cap::Real=Inf
     )::Vector{Float64}
 
 Square root of the cumulative mean of the squared values `xᵢ²` of a window of `n` timesteps,
@@ -152,14 +154,16 @@ timesteps count more; after the factor `2/(n (n + 1))` they add up to 1. Squarin
 makes a high value count more than several moderate ones. The projection never decreases when
 a value of the window increases.
 
-It is between the lowest and the highest value of the window. A window of one timestep gives
-its value.
+It is between the lowest and the highest value of the window (after `cap`), so it never
+exceeds `cap`. A window of one timestep gives its value.
 
 # Arguments
 - `env_data` : Environmental data (timesteps x locations)
 - `tstep` : Current timestep
 - `plan_horizon` : Number of timesteps to look ahead
 - `timeframe` : Last timestep of the simulation, which cuts the window
+- `cap` : Values above `cap` are set to `cap` before the projection, e.g. `HEAT_SATURATION`
+    for DHW. No cap by default.
 
 # Returns
 Projection for each location.
@@ -168,7 +172,8 @@ function weighted_projection(
     env_data::AbstractMatrix,
     tstep::Int64,
     plan_horizon::Int64,
-    timeframe::Int64
+    timeframe::Int64;
+    cap::Real=Inf
 )::Vector{Float64}
     window = tstep:min(tstep + plan_horizon, timeframe)
     n = length(window)
@@ -180,7 +185,7 @@ function weighted_projection(
     projection = zeros(size(env_slice, 2))
     @inbounds for i = 1:n
         weight = (n - i + 1) / weight_total
-        @views projection .+= weight .* env_slice[i, :] .^ 2
+        @views projection .+= weight .* min.(env_slice[i, :], cap) .^ 2
     end
 
     return sqrt.(projection)

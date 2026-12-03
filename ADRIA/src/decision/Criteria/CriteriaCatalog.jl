@@ -17,6 +17,11 @@ overrides `val`, `dist_params` and `direction`.
 
 `direction` is the function that picks the preferred value: `maximum` prefers higher values
 of the criterion, `minimum` prefers lower ones.
+
+`bounds` is `nothing` or the function `(dom, params) -> (lo, hi)` that gives the fixed
+bounds of the values of the criterion, for a domain and the parameters of a scenario. They
+are used by methods that scale each criterion by the same bounds in every decision matrix
+(see [`criteria_bounds`](@ref)).
 """
 const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
     :heat_stress => (
@@ -25,6 +30,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=minimum,
+        bounds=_heat_stress_bounds,
         name="Heat Stress",
         description="Importance of heat stress when selecting locations."
     ),
@@ -34,6 +40,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=maximum,
+        bounds=_in_connectivity_bounds,
         name="Incoming Connectivity",
         description="Importance of incoming connectivity (i.e., receiving larvae from other locations)."
     ),
@@ -43,6 +50,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=maximum,
+        bounds=_unit_bounds,
         name="Outgoing Connectivity",
         description="Importance of outgoing connectivity (i.e., providing larvae to other locations)."
     ),
@@ -52,6 +60,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=maximum,
+        bounds=_unit_bounds,
         name="Outgoing Spread",
         description="Importance of how far larvae spread from a location through the connectivity network, ignoring self links and coral cover."
     ),
@@ -61,6 +70,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=maximum,
+        bounds=_depth_bounds,
         name="Depth",
         description="Importance of depth when selecting locations."
     ),
@@ -70,6 +80,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=minimum,
+        bounds=_coral_cover_bounds,
         name="Coral Cover",
         description="Importance of coral cover (lower cover means more available space)."
     ),
@@ -79,6 +90,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=maximum,
+        bounds=_unit_bounds,
         name="Cluster Diversity",
         description="Importance of selecting locations from clusters that are under-represented."
     ),
@@ -88,6 +100,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=minimum,
+        bounds=_unit_bounds,
         name="Geographic Separation",
         description="Importance of the mean distance of a location to its neighbors."
     ),
@@ -97,6 +110,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=maximum,
+        bounds=nothing,
         name="Connectivity",
         description="Importance of outgoing connectivity (i.e., providing larvae to other locations)."
     ),
@@ -106,6 +120,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=maximum,
+        bounds=nothing,
         name="Predecessor Priority",
         description="Importance of locations that provide larvae to priority locations."
     ),
@@ -115,6 +130,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=maximum,
+        bounds=nothing,
         name="Zone Predecessor",
         description="Importance of locations that provide larvae to priority (target) zones."
     )
@@ -159,6 +175,8 @@ function Criterion(name::Symbol; kwargs...)::Criterion
     end
 
     spec = merge(CRITERIA_CATALOG[name], overrides)
-    _factor_spec(spec.val; (k => v for (k, v) in pairs(spec) if k != :val)...)  # validate
+    _factor_spec(  # validate
+        spec.val; (k => v for (k, v) in pairs(spec) if k ∉ (:val, :bounds))...
+    )
     return Criterion(name, spec)
 end

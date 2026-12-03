@@ -233,6 +233,134 @@ if hasmethod(
     end
 end  # hasmethod guard
 
+@testset "SPOTIS with bounds" begin
+    crit_names = [:depth, :heat_stress]
+    locs = [:loc1, :loc2, :loc3]
+    bounds = Dict(:depth => (0.0, 10.0), :heat_stress => (0.0, 1.0))
+    data = [10.0 0.0; 5.0 0.5; 0.0 1.0]
+    dm = ADRIA.decision_matrix(locs, crit_names, data)
+    dp = ADRIA.decision.DecisionPreferences(crit_names, [1.0, 1.0], [maximum, minimum])
+    method = JMcDM.SPOTIS.SpotisMethod
+
+    @testset "Registered, and the only method that uses bounds" begin
+        @test method in ADRIA.decision.mcda_methods()
+        @test "SPOTIS" in ADRIA.decision.mcda_method_names()
+        @test ADRIA.decision.use_bounds(method)
+        @test !ADRIA.decision.use_bounds(JMcDM.MOORA.MooraMethod)
+        @test !ADRIA.decision.use_bounds(nothing)
+    end
+
+    @testset "Scores and ranks with bounds" begin
+        res = ADRIA.decision.criteria_aggregated_scores(dp, dm, method; bounds=bounds)
+        @test res.scores ≈ [0.0, 0.5, 1.0]
+        @test res.bestIndex == 1
+        @test ADRIA.decision.rank_by_index(dp, dm, method; bounds=bounds) == [1, 2, 3]
+        @test ADRIA.decision.select_locations(dp, dm, method, 2; bounds=bounds) ==
+            [:loc1, :loc2]
+
+        direct = JMcDM.SPOTIS.spotis(
+            data, dp.weights, dp.directions; lowerbounds=[0.0, 0.0], upperbounds=[10.0, 1.0]
+        )
+        @test res.scores ≈ direct.scores
+    end
+
+    @testset "Bounds make a location's score independent of the others" begin
+        full = ADRIA.decision.criteria_aggregated_scores(
+            dp, dm, method; bounds=bounds
+        ).scores
+        subset = ADRIA.decision.criteria_aggregated_scores(
+            dp, dm[1:2, :], method; bounds=bounds
+        ).scores
+        @test subset ≈ full[1:2]
+
+        # Without bounds SPOTIS scales by the minimum and maximum of the matrix
+        data_scaled =
+            ADRIA.decision.criteria_aggregated_scores(dp, dm[1:2, :], method).scores
+        @test !(data_scaled ≈ full[1:2])
+    end
+
+    @testset "Other methods ignore the bounds" begin
+        for m in (JMcDM.MAIRCA.MaircaMethod, JMcDM.MOORA.MooraMethod)
+            @test ADRIA.decision.criteria_aggregated_scores(dp, dm, m; bounds=bounds).scores ≈
+                ADRIA.decision.criteria_aggregated_scores(dp, dm, m).scores
+        end
+    end
+
+    @testset "A misspelled keyword is an error, not silently ignored" begin
+        for m in (method, JMcDM.MOORA.MooraMethod)
+            @test_throws MethodError ADRIA.decision.criteria_aggregated_scores(
+                dp, dm, m; bound=bounds
+            )
+        end
+    end
+
+    @testset "A criterion without bounds is an error" begin
+        @test_throws ArgumentError ADRIA.decision.criteria_aggregated_scores(
+            dp, dm, method; bounds=Dict(:depth => (0.0, 10.0))
+        )
+    end
+end
+
+@testset "Saturation of criteria" begin
+    @testset "Coral cover is capped in the decision matrix" begin
+        dm = ADRIA.decision_matrix(
+            [:loc1, :loc2], [:coral_cover, :depth]; coral_cover=[0.3, 0.9], depth=[1.0, 2.0]
+        )
+        @test dm.data[:, 1] ≈
+            [0.3, ADRIA.decision.COVER_SATURATION]
+        @test dm.data[:, 2] ≈ [1.0, 2.0]
+    end
+
+    @testset "DHW is capped before the projection" begin
+        dhw = [10.0 45.0; 50.0 5.0; 20.0 31.0]
+        capped = ADRIA.decision.weighted_projection(
+            dhw, 1, 2, 3; cap=ADRIA.decision.HEAT_SATURATION
+        )
+        expected = ADRIA.decision.weighted_projection(
+            min.(dhw, ADRIA.decision.HEAT_SATURATION), 1, 2, 3
+        )
+        @test capped ≈ expected
+        @test ADRIA.decision.weighted_projection(dhw, 1, 2, 3) != capped
+    end
+
+    @testset "The projection never exceeds the cap" begin
+        cap = ADRIA.decision.HEAT_SATURATION
+        for horizon in (0, 1, 5, 20), tstep in (1, 15, 30)
+            dhw = [60.0 * ((7i + 13j) % 100) / 100 for i = 1:30, j = 1:8]
+            proj = ADRIA.decision.weighted_projection(dhw, tstep, horizon, 30; cap=cap)
+            @test all(0.0 .<= proj .<= cap + 1e-9)
+        end
+
+        # DHW at the cap in every year reaches it
+        @test ADRIA.decision.weighted_projection(fill(cap, 6, 1), 1, 5, 6; cap=cap)[1] ≈ cap
+    end
+
+    @testset "Bounds of the criteria" begin
+        dom = ADRIA_DOM_45
+        scens = ADRIA.sample_guided(dom, 2^2)
+        cube = ADRIA.DataCube(
+            Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
+        )
+        params = cube[1, :]
+
+        for W in
+            (ADRIA.CAqCriteriaWeights, ADRIA.FogCriteriaWeights, ADRIA.LvMCriteriaWeights)
+            bounds = ADRIA.decision.criteria_bounds(W, dom, params)
+            @test Set(keys(bounds)) == Set(ADRIA.decision.criterion_names(W))
+            @test all(lo <= hi for (lo, hi) in values(bounds))
+
+            # The upper bounds are the saturation values the criteria are capped at
+            @test bounds[:heat_stress] == (0.0, ADRIA.decision.HEAT_SATURATION)
+            @test bounds[:coral_cover] == (0.0, ADRIA.decision.COVER_SATURATION)
+
+            depth_min = Float64(scens[1, :depth_min])
+            depth_offset = Float64(scens[1, :depth_offset])
+            @test bounds[:depth] == (depth_min, depth_min + depth_offset)
+            @test 0.0 < bounds[:in_connectivity][2] <= 1.0
+        end
+    end
+end
+
 @testset "Weighted projection of environmental data" begin
     @testset "The projection is a weighted root mean square" begin
         # Weights fall linearly with the lead time: 3/6, 2/6, 1/6 for a window of 3

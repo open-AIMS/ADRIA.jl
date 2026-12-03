@@ -28,6 +28,7 @@ Base.@kwdef struct DepthThresholds <: DecisionThresholds
     )
 end
 
+include("CriteriaBounds.jl")
 include("CriteriaCatalog.jl")
 include("CriteriaRegistry.jl")
 include("InterventionCriteria.jl")

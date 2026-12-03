@@ -362,7 +362,9 @@ function _update_guided_state!(
     # Use modified projected DHW (may have been affected by shading)
     dhw_p .= dhw_scen
     dhw_p[tstep, :] .= dhw_t
-    dhw_projection .= weighted_projection(dhw_p, tstep, plan_horizon, tf)
+    dhw_projection .= weighted_projection(
+        dhw_p, tstep, plan_horizon, tf; cap=decision.HEAT_SATURATION
+    )
 
     # Determine connectivity strength weighting by area.
     # Accounts for strength of connectivity where there is low/no coral cover
@@ -395,7 +397,7 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
     ) = fog
     (;
         # Domain, run mode and random numbers
-        domain, is_guided, MCDA_approach, rng,
+        domain, is_guided, MCDA_approach, MCDA_bounds, rng,
 
         # Projections and current state
         current_loc_cover, dhw_projection, leftover_space_m²,
@@ -441,7 +443,8 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
                     Fog_pref,
                     Fog_decision_mat[location = At(candidate_locs)],
                     MCDA_approach,
-                    min_iv_locs
+                    min_iv_locs;
+                    bounds=MCDA_bounds.Fog
                 )
             else
                 selected_Fog_ranks = unguided_selection(
@@ -496,7 +499,7 @@ function _apply_larval_methods!(
     ) = lvm
     (;
         # Domain, run mode and random numbers
-        domain, is_guided, MCDA_approach, rng,
+        domain, is_guided, MCDA_approach, MCDA_bounds, rng,
 
         # Projections and current state
         current_loc_cover, dhw_projection, leftover_space_m²,
@@ -560,7 +563,8 @@ function _apply_larval_methods!(
                         LvM_pref,
                         LvM_decision_mat[location = At(share_candidate_locs)],
                         MCDA_approach,
-                        LvM_min_iv_locs
+                        LvM_min_iv_locs;
+                        bounds=MCDA_bounds.LvM
                     )
                 else
                     # Unguided deployment, anywhere with available space > 0
@@ -653,7 +657,7 @@ function _apply_coral_aquaculture!(
     ) = caq
     (;
         # Domain, run mode and random numbers
-        domain, is_guided, MCDA_approach, rng,
+        domain, is_guided, MCDA_approach, MCDA_bounds, rng,
 
         # Projections and current state
         current_loc_cover, dhw_projection, leftover_space_m²,
@@ -719,7 +723,8 @@ function _apply_coral_aquaculture!(
                         CAq_pref,
                         CAq_decision_mat[location = At(share_candidate_locs)],
                         MCDA_approach,
-                        min_iv_locs
+                        min_iv_locs;
+                        bounds=MCDA_bounds.CAq
                     )
                 else
                     # Unguided deployment, coral-aquaculture/fog corals anywhere, so long as available space > 0
