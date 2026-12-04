@@ -25,11 +25,12 @@ const HEAT_SATURATION::Float64 = 30.0
 """
 Relative coral cover at which the coral cover criterion saturates; cover above it is treated
 as equal in the decision matrix. It is also the upper anchor of `coral_cover`, so both change
-together. The initial cover of the GBR domain has a 99th percentile of 0.57 and a maximum of
-0.59, so 0.6 caps only the highest cover reached during simulations. The historical LTMP
-manta-tow record is not used to set it because its cover is not in the units of the model.
+together. It is a reference maximum above the cover the model reaches: in the counterfactual
+runs on the GBR domain the highest relative cover (of the habitable area) is 0.757, from an
+initial maximum of 0.594, so 0.8 caps almost nothing. The historical LTMP manta-tow record is
+not used to set it because its cover is not in the units of the model.
 """
-const COVER_SATURATION::Float64 = 0.6
+const COVER_SATURATION::Float64 = 0.8
 
 """
 Criteria whose values are capped when written to a decision matrix: criterion => cap.

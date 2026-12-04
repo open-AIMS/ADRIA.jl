@@ -334,6 +334,17 @@ end
         @test dm.data[:, 2] ≈ [1.0, 2.0]
     end
 
+    @testset "Both ways of updating a decision matrix cap coral cover" begin
+        cover = [0.3, 0.9]
+        by_name = ADRIA.decision_matrix(
+            [:loc1, :loc2], [:coral_cover, :depth]; coral_cover=cover, depth=[1.0, 2.0]
+        )
+        by_matrix = ADRIA.decision_matrix([:loc1, :loc2], [:coral_cover, :depth])
+        ADRIA.update_criteria_values!(by_matrix, [0.3 1.0; 0.9 2.0])
+        @test by_matrix.data == by_name.data
+        @test by_matrix.data[:, 1] ≈ [0.3, ADRIA.decision.COVER_SATURATION]
+    end
+
     @testset "DHW is capped before the projection" begin
         dhw = [10.0 45.0; 50.0 5.0; 20.0 31.0]
         decay = [1.0, 0.9, 0.8]
