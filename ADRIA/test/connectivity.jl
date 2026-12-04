@@ -41,3 +41,16 @@ end
 
     @test out_1 == out_2
 end
+
+@testset "Outgoing connectivity is scaled to a maximum of 1" begin
+    conn = Matrix(ADRIA.SparseArrays.sprand(MersenneTwister(1), 200, 200, 0.1))
+    out = ADRIA.connectivity_strength(conn).out_conn
+    raw_centrality = ADRIA.deterministic_eigenvector_centrality(
+        ADRIA.SimpleWeightedDiGraph(conn)
+    )
+
+    @test maximum(out) ≈ 1.0
+    @test all(0.0 .<= out .<= 1.0)
+    @test sortperm(out) == sortperm(raw_centrality)
+    @test out ≈ raw_centrality ./ maximum(raw_centrality)
+end

@@ -21,7 +21,8 @@ function mcda_methods()
         JMcDM.MAIRCA.MaircaMethod,
         JMcDM.MOORA.MooraMethod,
         JMcDM.PIV.PIVMethod,
-        JMcDM.VIKOR.VikorMethod
+        JMcDM.VIKOR.VikorMethod,
+        JMcDM.SPOTIS.SpotisMethod
     ]
 end
 
@@ -147,28 +148,60 @@ end
 """
     weighted_projection(
         env_data::AbstractMatrix{Float64}, tstep::Int64, planning_horizon::Int64,
-        decay::AbstractVector{Float64}, timeframe::Int64
+        decay::AbstractVector{Float64}, timeframe::Int64; cap::Real=Inf
     )::Vector{Float64}
 
 Projection of environmental data for locations present in `env_data` for the next
 `planning_horizon` timesteps weighted by `decay`.
+
+# Arguments
+- `env_data` : Environmental data (timesteps x locations)
+- `tstep` : Current timestep
+- `planning_horizon` : Number of timesteps to look ahead
+- `decay` : Weight of each timestep of the horizon
+- `timeframe` : Last timestep of the simulation, which cuts the horizon
+- `cap` : Values above `cap` are set to `cap` before the projection, e.g. `HEAT_SATURATION`
+    for DHW. No cap by default.
+
+# Returns
+Projection for each location.
 """
 function weighted_projection(
     env_data::AbstractMatrix,
     tstep::Int64,
     planning_horizon::Int64,
     decay::AbstractVector{Float64},
-    timeframe::Int64
+    timeframe::Int64;
+    cap::Real=Inf
 )::Vector{Float64}
     horizon = tstep:min(tstep + planning_horizon, timeframe)
     n = length(horizon)
     # Materialize once as a plain Matrix (avoids YAXArrays broadcast dispatch),
     # then scale each row in-place so no second full-matrix allocation is needed.
     env_slice = Matrix{Float64}(env_data[horizon, :])
+    env_slice .= min.(env_slice, cap)
     @inbounds for i = 1:n
         @views env_slice[i, :] .*= decay[i]
     end
     return summary_stat_env(env_slice, 1)
+end
+
+"""
+    max_projection(max_value::Real)::Float64
+
+Highest value `weighted_projection` can give for environmental data that is at most
+`max_value`. It is reached when the window has a single timestep (`planning_horizon` of 0, or
+the last timesteps of a simulation), where the projection is the value weighted by
+`decay[1]`. With more timesteps the projection is `0.5 * mean + 0.5 * std` of the weighted
+values, which is lower (at most about 0.7 of `max_value`). `decay[1]` is the same for any
+`projection_confidence`. It is a bound that is valid for every scenario, not the range the
+projection usually takes.
+
+# Arguments
+- `max_value` : Highest value of the environmental data, e.g. `HEAT_SATURATION` for DHW
+"""
+function max_projection(max_value::Real)::Float64
+    return max_value * first(build_decay(0, 0.0))
 end
 
 """

@@ -23,7 +23,7 @@ function _factor_expr(spec::NamedTuple, label::AbstractString)::Expr
             description="$(spec.description) Prefers $(spec.direction === maximum ? "higher" : "lower") values."
         )
     )
-    kw = [Expr(:kw, k, v) for (k, v) in pairs(spec) if k != :val]
+    kw = [Expr(:kw, k, v) for (k, v) in pairs(spec) if k ∉ (:val, :anchors)]
     return Expr(:call, :Factor, Expr(:parameters, kw...), spec.val)
 end
 
