@@ -1,6 +1,6 @@
 # ADRIA.jl
 
-ADRIA: Adaptive Dynamic Reef Intervention Algorithms.
+ADRIA: the Adaptive Dynamic Reef Intervention Assessment framework.
 
 [![Release](https://img.shields.io/github/v/release/open-AIMS/ADRIA.jl)](https://github.com/open-AIMS/ADRIA.jl/releases) [![DOI](https://img.shields.io/badge/DOI-10.25845%2FE9VT--4G35-blue.svg)](https://doi.org/10.25845/E9VT-4G35)
 
