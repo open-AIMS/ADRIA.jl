@@ -128,81 +128,62 @@ function identify_within_depth_bounds(
 end
 
 """
-    build_decay(plan_horizon::Int64, projection_confidence::Float64; α::Float64=0.99)::Vector{Float64}
-
-Per-timestep decay vector weighting environmental projections by lead time, for
-use with `weighted_projection`. `α` is the per-step base decay rate (unchanged
-default). `projection_confidence` (0.0-1.0) sets `exponent = 2.0 -
-projection_confidence`: 0.0 gives exponent 2.0 (steep decay, historical
-default), 1.0 gives exponent 1.0 (mild decay). `plan_horizon` controls the
-window length (vector length), not decay shape.
-"""
-function build_decay(
-    plan_horizon::Int64, projection_confidence::Float64; α::Float64=0.99
-)::Vector{Float64}
-    exponent = 2.0 - projection_confidence
-    return α .^ (1:(plan_horizon + 1)) .^ exponent
-end
-
-"""
     weighted_projection(
-        env_data::AbstractMatrix{Float64}, tstep::Int64, planning_horizon::Int64,
-        decay::AbstractVector{Float64}, timeframe::Int64
+        env_data::AbstractMatrix,
+        tstep::Int64,
+        plan_horizon::Int64,
+        timeframe::Int64
     )::Vector{Float64}
 
-Projection of environmental data for locations present in `env_data` for the next
-`planning_horizon` timesteps weighted by `decay`.
+Square root of the cumulative mean of the squared values `xᵢ²` of a window of `n` timesteps,
+normalised: the cumulative mean is the mean of the running sums of `xᵢ²`, and dividing it by
+`(n + 1) / 2`, its value for a series of ones, makes a constant window give that constant.
+
+Projection of environmental data for each location in `env_data` over the window that starts
+at `tstep` and looks ahead `plan_horizon` timesteps.
+
+The projection is a weighted root mean square of the values of the window,
+
+    sqrt( 2/(n (n + 1)) * Σᵢ wᵢ xᵢ² ),    wᵢ = (n - i + 1)
+
+where `xᵢ` is the value at the `i`-th timestep of the window (`i = 1` is `tstep`) and `n` is
+the number of timesteps of the window. The weights fall linearly with the lead time, so near
+timesteps count more; after the factor `2/(n (n + 1))` they add up to 1. Squaring the values
+makes a high value count more than several moderate ones. The projection never decreases when
+a value of the window increases.
+
+It is between the lowest and the highest value of the window. A window of one timestep gives
+its value.
+
+# Arguments
+- `env_data` : Environmental data (timesteps x locations)
+- `tstep` : Current timestep
+- `plan_horizon` : Number of timesteps to look ahead
+- `timeframe` : Last timestep of the simulation, which cuts the window
+
+# Returns
+Projection for each location.
 """
 function weighted_projection(
     env_data::AbstractMatrix,
     tstep::Int64,
-    planning_horizon::Int64,
-    decay::AbstractVector{Float64},
+    plan_horizon::Int64,
     timeframe::Int64
 )::Vector{Float64}
-    horizon = tstep:min(tstep + planning_horizon, timeframe)
-    n = length(horizon)
-    # Materialize once as a plain Matrix (avoids YAXArrays broadcast dispatch),
-    # then scale each row in-place so no second full-matrix allocation is needed.
-    env_slice = Matrix{Float64}(env_data[horizon, :])
+    window = tstep:min(tstep + plan_horizon, timeframe)
+    n = length(window)
+
+    # Materialize once as a plain Matrix (avoids YAXArrays broadcast dispatch)
+    env_slice = Matrix{Float64}(env_data[window, :])
+
+    weight_total = n * (n + 1) / 2
+    projection = zeros(size(env_slice, 2))
     @inbounds for i = 1:n
-        @views env_slice[i, :] .*= decay[i]
-    end
-    return summary_stat_env(env_slice, 1)
-end
-
-"""
-    summary_stat_env(env_layer::AbstractArray, dims::Union{Int64,Symbol,Tuple{Symbol,Symbol}}; w=0.5)::Vector{Float64}
-
-Calculates weighted combinations of mean and standard deviation for a given environmental
-factor.
-
-# Arguments
-- `env_layer` : Environmental data layer to calculate the mean of.
-- `dims` : Dimensions to aggregate over.
-- `w` : Weight for mean value (the complement will be used to weight stdev).
-
-# Returns
-If the time horizon > 1, returns the weighted combination of mean and standard deviation of
-the projected environmental conditions (e.g., DHWs, wave stress, etc):
-    (μ * w) + (σ * (1 - w))
-
-Where the time horizon == 1, the original values are returned.
-"""
-function summary_stat_env(
-    env_layer::AbstractArray,
-    dims::Union{Int64,Symbol,Tuple{Symbol,Symbol}};
-    w=0.5
-)::Vector{Float64}
-    if size(env_layer, 1) > 1
-        w1 = 1.0 - w
-        μ = mean(env_layer; dims=dims)
-        σ = std(env_layer; mean=μ, dims=dims)
-        @. μ = μ * w + σ * w1
-        return vec(μ)
+        weight = (n - i + 1) / weight_total
+        @views projection .+= weight .* env_slice[i, :] .^ 2
     end
 
-    return vec(env_layer)
+    return sqrt.(projection)
 end
 
 """

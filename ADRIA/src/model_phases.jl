@@ -312,7 +312,7 @@ end
     _update_guided_state!(
         dhw_projection, wave_projection, current_loc_cover, dhw_p, dhw_scen, dhw_t,
         wave_scen, wave_idx, area_weighted_conn, _loc_coral_cover, conn_cache, C_cover_t,
-        plan_horizon, decay, tf, tstep
+        plan_horizon, tf, tstep
     )
 
 Guided scenarios only. Update, in place, the projected DHW (with the shaded DHW of this
@@ -322,17 +322,15 @@ Returns the in and out connectivity strengths for the decision matrices.
 function _update_guided_state!(
     dhw_projection, wave_projection, current_loc_cover, dhw_p, dhw_scen, dhw_t, wave_scen,
     wave_idx, area_weighted_conn, _loc_coral_cover, conn_cache, C_cover_t, plan_horizon,
-    decay, tf, tstep
+    tf, tstep
 )
     # Use modified projected DHW (may have been affected by shading)
     dhw_p .= dhw_scen
     dhw_p[tstep, :] .= dhw_t
-    dhw_projection .= weighted_projection(dhw_p, tstep, plan_horizon, decay, tf)
+    dhw_projection .= weighted_projection(dhw_p, tstep, plan_horizon, tf)
 
     if wave_idx > 0.0
-        wave_projection .= weighted_projection(
-            wave_scen, tstep, plan_horizon, decay, tf
-        )
+        wave_projection .= weighted_projection(wave_scen, tstep, plan_horizon, tf)
     end
 
     # Determine connectivity strength weighting by area.

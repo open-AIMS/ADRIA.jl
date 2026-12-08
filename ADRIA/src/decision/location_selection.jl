@@ -116,12 +116,7 @@ function rank_locations(
     loc_data = dom.loc_data
     coral_habitable_locs = loc_data.k .> 0.0
     for (scen_idx, scen) in enumerate(eachrow(scens))
-        # Decisions should place more weight on environmental conditions
-        # closer to the decision point. `projection_confidence` shapes how
-        # aggressively that weighting decays with lead time.
         plan_horizon = Int64(scen[At("plan_horizon")])
-        projection_confidence = scen[At("projection_confidence")]
-        decay = build_decay(plan_horizon, projection_confidence)
 
         min_depth = scen[factors = At("depth_min")].data[1]
         depth_offset = scen[factors = At("depth_offset")].data[1]
@@ -167,8 +162,10 @@ function rank_locations(
             wave_scens .= 0.0
         end
 
-        dhw_projection = weighted_projection(dhw_scens, 1, plan_horizon, decay, 75)
-        wave_projection = weighted_projection(wave_scens, 1, plan_horizon, decay, 75)
+        dhw_projection = weighted_projection(dhw_scens, 1, plan_horizon, size(dhw_scens, 1))
+        wave_projection = weighted_projection(
+            wave_scens, 1, plan_horizon, size(wave_scens, 1)
+        )
 
         # Create shared decision matrix
         # Ignore locations that cannot support corals or are out of depth bounds

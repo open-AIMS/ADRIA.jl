@@ -727,12 +727,6 @@ function run_model(
     # Number of time steps in environmental layers to look ahead when making decisions
     plan_horizon::Int64 = Int64(param_set[At("plan_horizon")])
 
-    # Decisions should place more weight on environmental conditions closer to
-    # the decision point. `projection_confidence` shapes how aggressively that
-    # weighting decays with lead time (see decision.build_decay).
-    projection_confidence::Float64 = param_set[At("projection_confidence")]
-    decay = build_decay(plan_horizon, projection_confidence)
-
     # Years at which intervention locations are re-evaluated and deployed
     # CAq_decision_years = decision_frequency(
     #     CAq_start_year, tf, CAq_years, param_set[At("iv_CAq_deployment_freq")]
@@ -1149,7 +1143,7 @@ function run_model(
             in_conn, out_conn = _update_guided_state!(
                 dhw_projection, wave_projection, current_loc_cover, dhw_p, dhw_scen, dhw_t,
                 wave_scen, wave_idx, area_weighted_conn, _loc_coral_cover, conn_cache,
-                C_cover_t, plan_horizon, decay, tf, tstep
+                C_cover_t, plan_horizon, tf, tstep
             )
         end
 
@@ -1210,8 +1204,8 @@ function run_model(
         #     dhw_p = copy(dhw_scen)
         #     dhw_p[tstep, :] .= dhw_t
 
-        #     dhw_projection = weighted_projection(dhw_p, tstep, plan_horizon, decay, tf)
-        #     wave_projection = weighted_projection(wave_scen, tstep, plan_horizon, decay, tf)
+        #     dhw_projection = weighted_projection(dhw_p, tstep, plan_horizon, tf)
+        #     wave_projection = weighted_projection(wave_scen, tstep, plan_horizon, tf)
 
         #     # Determine connectivity strength weighting by area.
         #     # Accounts for strength of connectivity where there is low/no coral cover
