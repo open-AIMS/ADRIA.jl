@@ -310,29 +310,71 @@ end
 
 """
     _update_guided_state!(
-        dhw_projection, wave_projection, current_loc_cover, dhw_p, dhw_scen, dhw_t,
-        wave_scen, wave_idx, area_weighted_conn, _loc_coral_cover, conn_cache, C_cover_t,
-        plan_horizon, decay, tf, tstep
-    )
+        dhw_projection::Vector{Float64},
+        wave_projection::Vector{Float64},
+        current_loc_cover::Vector{Float64},
+        dhw_p::AbstractMatrix{<:Real},
+        dhw_scen::AbstractMatrix{<:Real},
+        dhw_t::Vector{Float64},
+        wave_scen::AbstractMatrix{<:Real},
+        wave_idx::Int64,
+        area_weighted_conn::AbstractMatrix{<:Union{Float32,Float64}},
+        _loc_coral_cover::Vector{Float64},
+        conn_cache::AbstractMatrix{Float64},
+        C_cover_t::AbstractArray{<:Real,3},
+        plan_horizon::Int64,
+        tf::Int64,
+        tstep::Int64
+    )::Tuple{Vector{Float64},Vector{Float64}}
 
 Guided scenarios only. Update, in place, the projected DHW (with the shaded DHW of this
 step) and wave stress, and the current location cover used by the location selection.
-Returns the in and out connectivity strengths for the decision matrices.
+
+# Arguments
+- `dhw_projection` : Projected DHW of each location. Overwritten.
+- `wave_projection` : Projected wave stress of each location. Overwritten if `wave_idx > 0`.
+- `current_loc_cover` : Total coral cover of each location. Overwritten.
+- `dhw_p` : Scratch copy of the DHW (timesteps x locations), overwritten with `dhw_scen`
+    and the DHW of this step.
+- `dhw_scen` : DHW of the scenario (timesteps x locations).
+- `dhw_t` : DHW of this timestep for each location, after shading.
+- `wave_scen` : Wave data of the scenario (timesteps x locations).
+- `wave_idx` : Wave scenario index; the wave projection is only updated if it is above 0.
+- `area_weighted_conn` : Connectivity weighted by the area of the locations.
+- `_loc_coral_cover` : Coral cover of each location, used to weight the connectivity.
+- `conn_cache` : Cache for the connectivity calculation, same size as `area_weighted_conn`.
+- `C_cover_t` : Coral cover (groups x sizes x locations).
+- `plan_horizon` : Number of timesteps to look ahead when projecting the DHW and waves.
+- `tf` : Last timestep of the simulation, which cuts the projection window.
+- `tstep` : Current timestep.
+
+# Returns
+The in and out connectivity strengths of the locations, for the decision matrices.
 """
 function _update_guided_state!(
-    dhw_projection, wave_projection, current_loc_cover, dhw_p, dhw_scen, dhw_t, wave_scen,
-    wave_idx, area_weighted_conn, _loc_coral_cover, conn_cache, C_cover_t, plan_horizon,
-    decay, tf, tstep
-)
+    dhw_projection::Vector{Float64},
+    wave_projection::Vector{Float64},
+    current_loc_cover::Vector{Float64},
+    dhw_p::AbstractMatrix{<:Real},
+    dhw_scen::AbstractMatrix{<:Real},
+    dhw_t::Vector{Float64},
+    wave_scen::AbstractMatrix{<:Real},
+    wave_idx::Int64,
+    area_weighted_conn::AbstractMatrix{<:Union{Float32,Float64}},
+    _loc_coral_cover::Vector{Float64},
+    conn_cache::AbstractMatrix{Float64},
+    C_cover_t::AbstractArray{<:Real,3},
+    plan_horizon::Int64,
+    tf::Int64,
+    tstep::Int64
+)::Tuple{Vector{Float64},Vector{Float64}}
     # Use modified projected DHW (may have been affected by shading)
     dhw_p .= dhw_scen
     dhw_p[tstep, :] .= dhw_t
-    dhw_projection .= weighted_projection(dhw_p, tstep, plan_horizon, decay, tf)
+    dhw_projection .= weighted_projection(dhw_p, tstep, plan_horizon, tf)
 
     if wave_idx > 0.0
-        wave_projection .= weighted_projection(
-            wave_scen, tstep, plan_horizon, decay, tf
-        )
+        wave_projection .= weighted_projection(wave_scen, tstep, plan_horizon, tf)
     end
 
     # Determine connectivity strength weighting by area.

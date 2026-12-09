@@ -19,7 +19,7 @@ because they interact multiplicatively with environment (thermal tolerance chang
 "cooler refugia" means) -- they are a source of exogenous uncertainty, not a lever.
 
 Level 2/3 (independently sampled within each regime, per block): each regime's own active
-factors -- MCDA criteria weights/plan_horizon/projection_confidence/mcda_method for
+factors -- MCDA criteria weights/plan_horizon/mcda_method for
 `:guided`; coral aquaculture/fogging/larval-methods deployment amounts, depth thresholds and strategy
 timing for all regimes --
 are drawn independently via `sample_guided`/`sample_unguided`/`sample_cf`, so RSA/PRIM

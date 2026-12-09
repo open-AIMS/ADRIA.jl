@@ -95,23 +95,6 @@ const _PARAM_DEPENDENCIES = [
     # since decision.mcda_methods() is indexed from 1.
     (parent=:guided, child=:mcda_method, op=:gt, value=0.0, negate=false, fix_to=0.0),
     (parent=:guided, child=:plan_horizon, op=:neq, value=0.0, negate=false, fix_to=0.0),
-    # fix_to must match :intervention_group's fix_to=0.0 above, since
-    # `projection_confidence` is also a member of that group (see
-    # _GROUP_MEMBERS) and _validate_dependencies rejects two child symbols
-    # disagreeing on a fix_to for the same physical column. The value is
-    # cosmetic either way, not correctness-affecting: `plan_horizon`'s own row
-    # above already collapses the decay window to a single element whenever
-    # this row fires, and `1^exponent == 1` for any exponent -- so this
-    # factor's fixed value has no effect on `build_decay`'s output once
-    # `plan_horizon` is inactive.
-    (
-        parent=:guided,
-        child=:projection_confidence,
-        op=:neq,
-        value=0.0,
-        negate=false,
-        fix_to=0.0
-    ),
     (
         parent=:guided,
         child=:depth_thresholds,
@@ -155,7 +138,6 @@ const _GROUP_MEMBERS = Dict{Symbol,Vector{Symbol}}(
         :iv_LvM_min_iv_locations, :iv_Fog, :iv_Shd, :iv_CAq_a_adapt,
         :iv_CAq_a_adapt_ref,
         :iv_CAq_years, :iv_Shd_years, :iv_Fog_years, :plan_horizon,
-        :projection_confidence,
         :iv_CAq_deployment_freq, :iv_Fog_deployment_freq, :iv_Shd_deployment_freq,
         :iv_LvM_deployment_freq, :iv_CAq_year_start, :iv_Shd_year_start,
         :iv_Fog_year_start, :iv_LvM_year_start, :iv_LvM_years,

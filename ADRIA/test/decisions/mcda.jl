@@ -190,10 +190,8 @@ if hasmethod(
         # DHWS
         dhw_scens = ADRIA_DOM_45.dhw_scens[:, :, Int64(scen["dhw_scenario"])]
         plan_horizon = Int64(scen["plan_horizon"])
-        projection_confidence = scen["projection_confidence"]
-        decay = ADRIA.decision.build_decay(plan_horizon, projection_confidence)
         dhw_projection = ADRIA.decision.weighted_projection(
-            dhw_scens, 1, plan_horizon, decay, 75
+            dhw_scens, 1, plan_horizon, size(dhw_scens, 1)
         )
 
         # Connectivity
@@ -232,3 +230,47 @@ if hasmethod(
         )
     end
 end  # hasmethod guard
+
+@testset "Weighted projection of environmental data" begin
+    @testset "The projection is a weighted root mean square" begin
+        # Weights fall linearly with the lead time: 3/6, 2/6, 1/6 for a window of 3
+        values = reshape([4.0, 2.0, 6.0], 3, 1)
+        weights = [3.0, 2.0, 1.0] ./ 6.0
+        @test ADRIA.decision.weighted_projection(values, 1, 2, 3)[1] ≈
+            sqrt(sum(weights .* values[:, 1] .^ 2))
+
+        # The window is cut at the last timestep, and a window of one timestep is the value
+        @test ADRIA.decision.weighted_projection(values, 3, 2, 3)[1] ≈ 6.0
+        @test ADRIA.decision.weighted_projection(values, 1, 0, 3)[1] ≈ 4.0
+        @test ADRIA.decision.weighted_projection(values, 2, 5, 3)[1] ≈
+            sqrt((2 / 3) * 2.0^2 + (1 / 3) * 6.0^2)
+
+        # A constant series gives that constant
+        @test ADRIA.decision.weighted_projection(fill(7.5, 6, 1), 1, 5, 6)[1] ≈ 7.5
+    end
+
+    @testset "The projection stays within the data and rises with it" begin
+        for horizon in (0, 1, 5, 20), tstep in (1, 15, 30)
+            dhw = [60.0 * ((7i + 13j) % 100) / 100 for i = 1:30, j = 1:8]
+            proj = ADRIA.decision.weighted_projection(dhw, tstep, horizon, 30)
+            window = tstep:min(tstep + horizon, 30)
+            @test all(minimum(dhw[window, :]; dims=1)' .- 1e-9 .<= proj)
+            @test all(proj .<= maximum(dhw[window, :]; dims=1)' .+ 1e-9)
+
+            # Raising any value of the window never lowers the projection
+            higher = copy(dhw)
+            higher[min(tstep + horizon, 30), :] .+= 5.0
+            @test all(
+                ADRIA.decision.weighted_projection(higher, tstep, horizon, 30) .>=
+                proj .- 1e-9
+            )
+        end
+
+        # A series at the cap in every year is not less stressed than one with gaps
+        steady = fill(30.0, 6, 1)
+        gaps = copy(steady)
+        gaps[4, 1] = 0.0
+        @test ADRIA.decision.weighted_projection(steady, 1, 5, 6)[1] >
+            ADRIA.decision.weighted_projection(gaps, 1, 5, 6)[1]
+    end
+end

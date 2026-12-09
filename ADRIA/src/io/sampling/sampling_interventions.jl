@@ -163,7 +163,7 @@ under guided = 0.0, using the pre-sampling dependency tables.
 Unlike the counterfactual regime, intervention deployment amounts (`:intervention_group`)
 and `:depth_thresholds` remain **active** (unchanged) under guided = 0.0 — unguided
 scenarios still deploy interventions, just without MCDA-driven site selection. Only
-`:criteria_weights`, `:plan_horizon`, and `:projection_confidence` are zeroed, and
+`:criteria_weights` and `:plan_horizon` are zeroed, and
 `:strategy_group` columns
 (`iv_CAq_strategy`/`iv_Fog_strategy`/`iv_LvM_strategy`) are fixed to `DECISION_STRATEGY[:periodic]`
 — mirroring what `sample_unguided`'s pre-sampling `_resolve_conditional_spec!(spec,
@@ -309,7 +309,7 @@ function sample_matched_stratified(
         m = SobolSample(; R=OwenScramble(; base=2, pad=32))  # fresh scramble per stratum
         df = sample_matched(d, n_per_stratum; ssp, sample_method=m, regimes)
         df[!, :ssp] .= ssp
-        df
+        return df
     end
     return vcat(results...)
 end
