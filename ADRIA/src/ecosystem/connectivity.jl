@@ -316,3 +316,122 @@ function strongest_source(g, indegree)::Vector{Int64}
 
     return strong_src
 end
+
+function _spectral_radius(C::SparseMatrixCSC{Float64,Int64})::Float64
+    n = size(C, 1)
+    if n <= 200
+        return maximum(abs, eigvals(Matrix(C)))
+    end
+
+    return try
+        vals, _ = Graphs.LinAlg.eigs(
+            C; which=Graphs.LinAlg.LM(), nev=1, v1=ones(n)
+        )
+        abs(first(vals))
+    catch
+        @warn "out_spread: the eigen-solver failed, using the row/column sum bound of the spectral radius"
+        min(maximum(sum(C; dims=1)), maximum(sum(C; dims=2)))
+    end
+end
+
+"""
+    _katz_score(C::SparseMatrixCSC{Float64,Int64}, alpha::Float64; tol=1e-12, max_iter=10_000)::Vector{Float64}
+
+Katz centrality of `C` minus its baseline of 1, i.e. the solution `s` of `s = α C (1 + s)`,
+found by fixed-point iteration. Each step is a sparse matrix-vector product, which is much
+cheaper than factorising `I - α C` when `C` is large.
+
+# Arguments
+- `C` : Transfer matrix without self links.
+- `alpha` : Attenuation factor, below `1 / ρ(C)` so that the iteration converges.
+- `tol` : Relative change of the score at which the iteration stops.
+- `max_iter` : Maximum number of iterations.
+
+# Returns
+Katz score of each location, before normalisation.
+"""
+function _katz_score(
+    C::SparseMatrixCSC{Float64,Int64}, alpha::Float64; tol::Float64=1e-12,
+    max_iter::Int=10_000
+)::Vector{Float64}
+    n = size(C, 1)
+    score = zeros(n)
+    next = zeros(n)
+    x = ones(n)
+    for _ in 1:max_iter
+        mul!(next, C, x)
+        next .*= alpha
+
+        change = maximum(abs, next .- score)
+        score, next = next, score
+        x .= 1.0 .+ score
+        change <= tol * maximum(score) && return score
+    end
+
+    @warn "out_spread: Katz iteration did not converge in $max_iter iterations, `attenuation_fraction` may be too close to 1"
+    return score
+end
+
+"""
+    out_spread(conn::AbstractMatrix{<:Real}; attenuation_fraction::Float64=0.5)::Vector{Float64}
+
+How much each location spreads larvae through the connectivity network: Katz centrality of
+the raw transfer matrix without self links, `x = 1 + α C x` with
+`α = f / ρ(C)` (`f` is `attenuation_fraction`), minus the baseline of 1 and divided by
+its maximum.
+
+Unlike `out_conn` of [`connectivity_strength`](@ref), the score does not depend on coral cover
+or area, so it is the same in every timestep and scenario. Walks of `k` links count `f^k` as
+much as a single link, so with the default only the first few links matter, and locations that
+only send larvae to themselves score 0.
+
+# Arguments
+- `conn` : Transfer matrix, where `conn[i, j]` is the larval transfer from source `i` to sink `j`.
+- `attenuation_fraction` : Fraction `f` of the largest valid attenuation factor that is used,
+    so that `α = f / ρ(C)`, where `ρ(C)` is the spectral radius of `conn` without self
+    links. The Katz series only converges for `α < 1 / ρ(C)`, so `f` must be in (0, 1).
+    It sets how far the score looks along the network: `0.5` (default) is dominated by the
+    first 2 links, and values near 1 approach eigenvector centrality.
+
+# Returns
+Score in [0, 1] for each location. All zeros if no location sends larvae to another location.
+"""
+function out_spread(
+    conn::AbstractMatrix{<:Real}; attenuation_fraction::Float64=0.5
+)::Vector{Float64}
+    n = size(conn, 1)
+    C = sparse(Float64.(conn))
+    C = dropzeros!(C - spdiagm(0 => diag(C)))
+    nnz(C) == 0 && return zeros(n)
+
+    # The row/column sum bound is used if the matrix is nilpotent (no cycles, spectral radius 0)
+    # or the eigen-solver fails; any attenuation factor is valid in the nilpotent case.
+    bound = min(maximum(sum(C; dims=1)), maximum(sum(C; dims=2)))
+    rho = _spectral_radius(C)
+    scale = rho > 1e-8 * bound ? rho : bound
+
+    alpha = attenuation_fraction / scale
+    score = _katz_score(C, alpha)
+
+    return score ./ maximum(score)
+end
+
+"""
+    location_out_spread(domain)::Vector{Float64}
+
+[`out_spread`](@ref) of each location of `domain`. Uses the value stored in `domain.loc_data`
+when the domain was loaded with it, and computes it otherwise.
+
+# Arguments
+- `domain` : `Domain` holding the connectivity data.
+
+# Returns
+Score in [0, 1] for each location, in the order of `domain.loc_ids`.
+"""
+function location_out_spread(domain)::Vector{Float64}
+    if hasproperty(domain.loc_data, :out_spread)
+        return domain.loc_data.out_spread
+    end
+
+    return out_spread(domain.conn.data)
+end
