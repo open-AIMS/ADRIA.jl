@@ -55,7 +55,6 @@ end
             in_connectivity=zeros(n_locs),
             out_connectivity=zeros(n_locs),
             heat_stress=zeros(n_locs),
-            wave_stress=zeros(n_locs),
             coral_cover=Float64.(rand(1:100, n_locs)),
             cluster_diversity=diversity_scores,
             geographic_separation=separation_scores
@@ -101,7 +100,6 @@ end
             in_connectivity=zeros(n_locs),
             out_connectivity=zeros(n_locs),
             heat_stress=zeros(n_locs),
-            wave_stress=zeros(n_locs),
             coral_cover=Float64.(rand(1:100, n_locs)),
             cluster_diversity=diversity_scores,
             geographic_separation=separation_scores

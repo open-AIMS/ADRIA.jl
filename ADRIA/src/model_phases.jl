@@ -311,13 +311,10 @@ end
 """
     _update_guided_state!(
         dhw_projection::Vector{Float64},
-        wave_projection::Vector{Float64},
         current_loc_cover::Vector{Float64},
         dhw_p::AbstractMatrix{<:Real},
         dhw_scen::AbstractMatrix{<:Real},
         dhw_t::Vector{Float64},
-        wave_scen::AbstractMatrix{<:Real},
-        wave_idx::Int64,
         area_weighted_conn::AbstractMatrix{<:Union{Float32,Float64}},
         _loc_coral_cover::Vector{Float64},
         conn_cache::AbstractMatrix{Float64},
@@ -328,23 +325,20 @@ end
     )::Tuple{Vector{Float64},Vector{Float64}}
 
 Guided scenarios only. Update, in place, the projected DHW (with the shaded DHW of this
-step) and wave stress, and the current location cover used by the location selection.
+step), and the current location cover used by the location selection.
 
 # Arguments
 - `dhw_projection` : Projected DHW of each location. Overwritten.
-- `wave_projection` : Projected wave stress of each location. Overwritten if `wave_idx > 0`.
 - `current_loc_cover` : Total coral cover of each location. Overwritten.
 - `dhw_p` : Scratch copy of the DHW (timesteps x locations), overwritten with `dhw_scen`
     and the DHW of this step.
 - `dhw_scen` : DHW of the scenario (timesteps x locations).
 - `dhw_t` : DHW of this timestep for each location, after shading.
-- `wave_scen` : Wave data of the scenario (timesteps x locations).
-- `wave_idx` : Wave scenario index; the wave projection is only updated if it is above 0.
 - `area_weighted_conn` : Connectivity weighted by the area of the locations.
 - `_loc_coral_cover` : Coral cover of each location, used to weight the connectivity.
 - `conn_cache` : Cache for the connectivity calculation, same size as `area_weighted_conn`.
 - `C_cover_t` : Coral cover (groups x sizes x locations).
-- `plan_horizon` : Number of timesteps to look ahead when projecting the DHW and waves.
+- `plan_horizon` : Number of timesteps to look ahead when projecting the DHW.
 - `tf` : Last timestep of the simulation, which cuts the projection window.
 - `tstep` : Current timestep.
 
@@ -353,13 +347,10 @@ The in and out connectivity strengths of the locations, for the decision matrice
 """
 function _update_guided_state!(
     dhw_projection::Vector{Float64},
-    wave_projection::Vector{Float64},
     current_loc_cover::Vector{Float64},
     dhw_p::AbstractMatrix{<:Real},
     dhw_scen::AbstractMatrix{<:Real},
     dhw_t::Vector{Float64},
-    wave_scen::AbstractMatrix{<:Real},
-    wave_idx::Int64,
     area_weighted_conn::AbstractMatrix{<:Union{Float32,Float64}},
     _loc_coral_cover::Vector{Float64},
     conn_cache::AbstractMatrix{Float64},
@@ -372,10 +363,6 @@ function _update_guided_state!(
     dhw_p .= dhw_scen
     dhw_p[tstep, :] .= dhw_t
     dhw_projection .= weighted_projection(dhw_p, tstep, plan_horizon, tf)
-
-    if wave_idx > 0.0
-        wave_projection .= weighted_projection(wave_scen, tstep, plan_horizon, tf)
-    end
 
     # Determine connectivity strength weighting by area.
     # Accounts for strength of connectivity where there is low/no coral cover
@@ -411,7 +398,7 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
         domain, is_guided, MCDA_approach, rng,
 
         # Projections and current state
-        current_loc_cover, dhw_projection, wave_projection, leftover_space_m²,
+        current_loc_cover, dhw_projection, leftover_space_m²,
 
         # Intervention tracking
         recent_cover_losses, log_location_ranks, iv_CAq_last_deployment
@@ -444,7 +431,6 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
                 update_criteria_values!(
                     Fog_decision_mat[location = At(candidate_locs)];
                     heat_stress=dhw_projection[candidate_loc_indices],
-                    wave_stress=wave_projection[candidate_loc_indices],
                     coral_cover=current_loc_cover[candidate_loc_indices],
                     in_connectivity=in_conn[candidate_loc_indices],
                     out_connectivity=out_conn[candidate_loc_indices]
@@ -513,7 +499,7 @@ function _apply_larval_methods!(
         domain, is_guided, MCDA_approach, rng,
 
         # Projections and current state
-        current_loc_cover, dhw_projection, wave_projection, leftover_space_m²,
+        current_loc_cover, dhw_projection, leftover_space_m²,
 
         # Intervention tracking
         recent_cover_losses, log_location_ranks
@@ -565,7 +551,6 @@ function _apply_larval_methods!(
                     update_criteria_values!(
                         LvM_decision_mat[location = At(share_candidate_locs)];
                         heat_stress=dhw_projection[share_candidate_loc_idx],
-                        wave_stress=wave_projection[share_candidate_loc_idx],
                         coral_cover=current_loc_cover[share_candidate_loc_idx],
                         in_connectivity=in_conn[share_candidate_loc_idx],
                         out_connectivity=out_conn[share_candidate_loc_idx]
@@ -671,7 +656,7 @@ function _apply_coral_aquaculture!(
         domain, is_guided, MCDA_approach, rng,
 
         # Projections and current state
-        current_loc_cover, dhw_projection, wave_projection, leftover_space_m²,
+        current_loc_cover, dhw_projection, leftover_space_m²,
 
         # Intervention tracking
         recent_cover_losses, log_location_ranks, iv_CAq_last_deployment
@@ -724,7 +709,6 @@ function _apply_coral_aquaculture!(
                     update_criteria_values!(
                         CAq_decision_mat[location = At(share_candidate_locs)];
                         heat_stress=dhw_projection[share_candidate_loc_idx],
-                        wave_stress=wave_projection[share_candidate_loc_idx],
                         coral_cover=current_loc_cover[share_candidate_loc_idx],
                         in_connectivity=in_conn[share_candidate_loc_idx],
                         out_connectivity=out_conn[share_candidate_loc_idx]

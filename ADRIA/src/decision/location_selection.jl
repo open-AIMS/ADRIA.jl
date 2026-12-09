@@ -156,18 +156,7 @@ function rank_locations(
             dhw_scens .= 0.0
         end
 
-        wave_scen_idx = Int64(scen[factors = At("wave_scenario")][1])
-        if wave_scen_idx > 0.0
-            wave_scens = dom.wave_scens[:, :, dhw_scen_idx]
-        else
-            wave_scens = copy(dom.wave_scens[:, :, 1])
-            wave_scens .= 0.0
-        end
-
         dhw_projection = weighted_projection(dhw_scens, 1, plan_horizon, size(dhw_scens, 1))
-        wave_projection = weighted_projection(
-            wave_scens, 1, plan_horizon, size(wave_scens, 1)
-        )
 
         # Create shared decision matrix
         # Ignore locations that cannot support corals or are out of depth bounds
@@ -181,7 +170,6 @@ function rank_locations(
                 out_connectivity=out_conn[valid_CAq_locs],
                 out_spread=out_spread_scores[valid_CAq_locs],
                 heat_stress=dhw_projection[valid_CAq_locs],
-                wave_stress=wave_projection[valid_CAq_locs],
                 coral_cover=sum_cover[valid_CAq_locs]
             )
 
@@ -214,7 +202,6 @@ function rank_locations(
                 out_connectivity=out_conn[valid_Fog_locs],
                 out_spread=out_spread_scores[valid_Fog_locs],
                 heat_stress=dhw_projection[valid_Fog_locs],
-                wave_stress=wave_projection[valid_Fog_locs],
                 coral_cover=sum_cover[valid_Fog_locs]
             )
             selected_Fog_ranks = select_locations(
