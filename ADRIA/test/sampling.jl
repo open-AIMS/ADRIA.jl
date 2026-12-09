@@ -714,35 +714,6 @@ end
     end
 end
 
-@testset "Dependency DAG — iv_CAq_wave_stress ordering (§2.12 pt 1)" begin
-    # iv_CAq_wave_stress is zeroed AFTER mcda_normalize. For wave_scenario==0
-    # guided+coral-aquaculture rows, remaining 7 coral aquaculture weights must sum to <1 (not renormalised).
-    dom = deepcopy(ADRIA_DOM_45)
-    num_samples = 128
-    scens = ADRIA.sample_guided(dom, num_samples)
-    ms = ADRIA.model_spec(dom)
-    CAq_weights = ADRIA.component_params(ms, ADRIA.CAqCriteriaWeights).fieldname
-
-    iv_CAq_off = ADRIA.CAq_off(scens)
-    guided_CAq_on_mask = .!iv_CAq_off .& (scens.guided .> 0)
-    wave_zero_mask = (scens.wave_scenario .== 0.0)
-    target_mask = guided_CAq_on_mask .& wave_zero_mask
-
-    if any(target_mask)
-        @test all(scens[target_mask, :iv_CAq_wave_stress] .== 0.0) ||
-            "iv_CAq_wave_stress should be 0 for wave_scenario==0 guided+coral-aquaculture rows"
-
-        other_CAq_weights = filter(w -> w != :iv_CAq_wave_stress, CAq_weights)
-        row_sums = vec(sum(Matrix(scens[target_mask, other_CAq_weights]); dims=2))
-        @test all(row_sums .< 1.0) ||
-            "Remaining coral aquaculture weights sum to 1 — ordering wrong: mcda_normalize ran " *
-              "AFTER zeroing iv_CAq_wave_stress (§2.12 pt 1)"
-    else
-        @info "No wave_scenario==0 guided+coral-aquaculture rows in $num_samples samples; " *
-            "iv_CAq_wave_stress ordering test inconclusive"
-    end
-end
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Tests for paired counterfactual sampling (sampling_design_plan_v4.md §5 Step 3)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -876,7 +847,7 @@ end
     zeroed_cols = filter(
         c -> c in propertynames(ug_samples),
         [
-            :iv_CAq_heat_stress, :iv_CAq_wave_stress, :iv_CAq_in_connectivity,
+            :iv_CAq_heat_stress, :iv_CAq_in_connectivity,
             :iv_Fog_heat_stress, :iv_LvM_heat_stress, :plan_horizon
         ]
     )

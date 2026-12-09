@@ -452,10 +452,6 @@ Ordering is load-bearing:
    whenever `deployment_freq` already exceeds it (cadence has zero effect on
    model behaviour in that region).
 6. `_apply_transform_calls!` — mcda_normalize gates.
-7. `iv_CAq_wave_stress` zeroing — must run LAST: mcda_normalize normalizes coral aquaculture
-   weights (including iv_CAq_wave_stress) to sum=1 first; zeroing
-   iv_CAq_wave_stress afterward deliberately leaves the remaining 7 weights
-   summing to <1 for wave_scenario==0 rows, matching production behaviour.
 """
 function _apply_transforms!(spec::DataFrame, samples::DataFrame)::DataFrame
     _apply_guided_dependencies!(samples)
@@ -494,15 +490,6 @@ function _apply_transforms!(spec::DataFrame, samples::DataFrame)::DataFrame
     end
 
     _apply_transform_calls!(samples, masks)
-
-    # Must run LAST (see docstring above, point 5). iv_CAq_wave_stress is a
-    # CAqCriteriaWeights member already normalised by mcda_normalize above;
-    # zeroing it here deliberately does NOT renormalise the remaining 7 coral aquaculture
-    # weights back to sum=1, matching production behaviour.
-    if :wave_scenario in sample_cols && :iv_CAq_wave_stress in sample_cols
-        no_wave = _CONDITIONS[:eq].(samples.wave_scenario, 0.0)
-        samples[no_wave, :iv_CAq_wave_stress] .= 0.0
-    end
 
     # Count unique rows on the plain matrix. `unique(::DataFrame)` goes through
     # DataFrames' row grouping, which specialises on an NTuple of every column

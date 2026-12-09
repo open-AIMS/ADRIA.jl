@@ -808,7 +808,6 @@ function run_model(
     end
 
     dhw_projection::Vector{Float64} = zeros(Float64, n_locs)
-    wave_projection::Vector{Float64} = zeros(Float64, n_locs)
 
     # Set up distributions for natural adaptation/heritability
     c_mean_t::Array{Float64,3} = repeat(
@@ -1058,7 +1057,7 @@ function run_model(
         domain, is_guided, MCDA_approach, rng,
 
         # Projections and current state
-        current_loc_cover, dhw_projection, wave_projection, leftover_space_m²,
+        current_loc_cover, dhw_projection, leftover_space_m²,
 
         # Intervention tracking
         recent_cover_losses, log_location_ranks, iv_CAq_last_deployment
@@ -1141,8 +1140,8 @@ function run_model(
         in_conn, out_conn = nothing, nothing
         if is_guided
             in_conn, out_conn = _update_guided_state!(
-                dhw_projection, wave_projection, current_loc_cover, dhw_p, dhw_scen, dhw_t,
-                wave_scen, wave_idx, area_weighted_conn, _loc_coral_cover, conn_cache,
+                dhw_projection, current_loc_cover, dhw_p, dhw_scen, dhw_t,
+                area_weighted_conn, _loc_coral_cover, conn_cache,
                 C_cover_t, plan_horizon, tf, tstep
             )
         end
@@ -1205,7 +1204,6 @@ function run_model(
         #     dhw_p[tstep, :] .= dhw_t
 
         #     dhw_projection = weighted_projection(dhw_p, tstep, plan_horizon, tf)
-        #     wave_projection = weighted_projection(wave_scen, tstep, plan_horizon, tf)
 
         #     # Determine connectivity strength weighting by area.
         #     # Accounts for strength of connectivity where there is low/no coral cover
@@ -1216,7 +1214,6 @@ function run_model(
         #     update_criteria_values!(
         #         decision_mat;
         #         heat_stress=dhw_projection[_valid_locs],
-        #         wave_stress=wave_projection[_valid_locs],
         #         coral_cover=_loc_coral_cover[_valid_locs],  # Coral cover relative to `k`
         #         in_connectivity=in_conn[_valid_locs],  # area weighted connectivities for time `t`
         #         out_connectivity=out_conn[_valid_locs]

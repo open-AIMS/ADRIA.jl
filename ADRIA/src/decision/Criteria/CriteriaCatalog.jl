@@ -28,15 +28,6 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         name="Heat Stress",
         description="Importance of heat stress when selecting locations."
     ),
-    :wave_stress => (
-        val=1.0,
-        ptype="continuous",
-        dist=Uniform,
-        dist_params=(0.0, 1.0),
-        direction=minimum,
-        name="Wave Stress",
-        description="Importance of wave stress when selecting locations."
-    ),
     :in_connectivity => (
         val=1.0,
         ptype="continuous",

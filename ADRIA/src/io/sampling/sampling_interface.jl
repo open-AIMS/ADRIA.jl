@@ -419,7 +419,7 @@ must be a 2-element Tuple, with `(new_lower, new_upper)` values.
 
 # Examples
 ```julia
-set_factor_bounds(dom, :wave_stress, (0.1, 0.2))
+set_factor_bounds(dom, :iv_CAq_heat_stress, (0.1, 0.2))
 ```
 """
 function set_factor_bounds(dom::Domain, factor::Symbol, new_dist_params::Tuple)::Domain
