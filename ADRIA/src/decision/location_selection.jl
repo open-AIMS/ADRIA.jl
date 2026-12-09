@@ -141,6 +141,7 @@ function rank_locations(
         end
 
         MCDA_approach = mcda_methods()[Int64(scen[factors = At("mcda_method")][1])]
+        min_locs = min_iv_locs[scen_idx]
 
         CAq_pref = DecisionPreferences(CAqCriteriaWeights, dom, scen)
         Fog_pref = DecisionPreferences(FogCriteriaWeights, dom, scen)
@@ -187,7 +188,6 @@ function rank_locations(
             # Ensure what to do with this because it is usually empty
             # CAq_zone = strong_pred[valid_locs]
 
-            min_locs = min_iv_locs[scen_idx]
             selected_CAq_ranks = select_locations(
                 CAq_pref,
                 CAq_decision_mat,
