@@ -128,7 +128,7 @@ jobs:
           JULIA_NUM_THREADS: auto
       - name: Upload shard logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-logs-${{ matrix.shard }}
           path: ADRIA/test/logs/
