@@ -175,7 +175,7 @@ function Criterion(name::Symbol; kwargs...)::Criterion
     end
 
     spec = merge(CRITERIA_CATALOG[name], overrides)
-    _factor_spec(  # validate
+    _factor_spec(  # throws here, not later, if the factor spec is incomplete
         spec.val; (k => v for (k, v) in pairs(spec) if k ∉ (:val, :bounds))...
     )
     return Criterion(name, spec)
