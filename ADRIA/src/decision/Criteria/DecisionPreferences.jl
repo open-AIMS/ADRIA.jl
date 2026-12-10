@@ -101,17 +101,12 @@ function update_criteria_values!(dm::YAXArray, values::Matrix)::Nothing
     return nothing
 end
 function update_criteria_values!(dm::YAXArray; kwargs...)::Nothing
+    criteria_names = dm.criteria.val
     for (criteria_name, value) in kwargs
-        # Convert Vector to appropriate format for YAXArray assignment
-        if isa(value, Vector)
-            # For vectors, materialize and assign element-wise to avoid broadcast issues with YAXArrays
-            criteria_slice = dm[criteria = At(criteria_name)]
-            for i in axes(criteria_slice, 1)
-                criteria_slice[i] = value[i]
-            end
-        else
-            dm[criteria = At(criteria_name)] .= value
-        end
+        j = findfirst(==(criteria_name), criteria_names)
+        isnothing(j) && throw(ArgumentError("`$criteria_name` is not a criterion of `dm`"))
+
+        dm.data[:, j] .= value
     end
 
     return nothing
