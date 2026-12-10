@@ -216,7 +216,7 @@ end
     #     sample(spec, 4)
     # end
 
-    # MCDA dispatch chain — 5 production methods, mixed directions for MooraMethod
+    # MCDA dispatch chain — all production methods, mixed directions for MooraMethod
     redirect_stdio(stdout=devnull, stderr=devnull) do
         let
             n_locs, n_crit = 10, 4

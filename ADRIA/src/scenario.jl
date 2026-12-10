@@ -259,6 +259,11 @@ function run_scenarios(
             target_rows = findall(
                 scenarios_matrix[factors = At("RCP")] .== parse(Float64, rcp)
             )
+            # Criteria bounds shared by the scenarios of this RCP (its DHW data set the
+            # heat stress bound), `nothing` if no scenario uses them
+            run_bounds = decision.run_criteria_bounds(
+                dom, scenarios_matrix[target_rows, :]
+            )
             scen_args = collect(
                 _scenario_args(dom, scenarios_matrix, rcp, length(target_rows))
             )
@@ -298,7 +303,7 @@ function run_scenarios(
                     results = [
                         _collect_scenario_results(
                             scen_args[lo + k][1], scen_args[lo + k][3], fg;
-                            sim_cache=sc, submodel_caches=submodel_caches
+                            sim_cache=sc, submodel_caches=submodel_caches, bounds=run_bounds
                         ) for k = 0:(n_c - 1)
                     ]
                     put!(ch, (scen_args[lo][2], results))
@@ -316,6 +321,15 @@ function run_scenarios(
             run_msg = "Running $(nrow(scens)) scenarios for RCP $rcp"
 
             dom = switch_RCPs!(dom, rcp)
+            run_bounds = decision.run_criteria_bounds(
+                dom,
+                scenarios_matrix[
+                    findall(
+                        scenarios_matrix[factors = At("RCP")] .== parse(Float64, rcp)
+                    ),
+                    :
+                ]
+            )
             scen_args = collect(
                 _scenario_args(dom, scenarios_matrix, rcp, size(scenarios_matrix, 1))
             )
@@ -327,7 +341,8 @@ function run_scenarios(
                 @showprogress desc = run_msg dt = 4 for batch in all_batches
                     batch_results = map(
                         dfx -> _collect_scenario_results(
-                            dfx[1], dfx[3], functional_groups; submodel_caches
+                            dfx[1], dfx[3], functional_groups; submodel_caches,
+                            bounds=run_bounds
                         ),
                         batch
                     )
@@ -337,7 +352,8 @@ function run_scenarios(
                 for batch in all_batches
                     batch_results = map(
                         dfx -> _collect_scenario_results(
-                            dfx[1], dfx[3], functional_groups; submodel_caches
+                            dfx[1], dfx[3], functional_groups; submodel_caches,
+                            bounds=run_bounds
                         ),
                         batch
                     )
@@ -451,7 +467,8 @@ function run_model(
     domain::Domain,
     param_set::Union{DataFrameRow,YAXArray};
     apply_allee_effect::Bool=true,
-    submodel_caches=nothing
+    submodel_caches=nothing,
+    bounds=nothing
 )
     n_locs::Int64 = domain.coral_growth.n_locs
     n_sizes::Int64 = domain.coral_growth.n_sizes
@@ -477,7 +494,8 @@ function run_model(
 
     return run_model(
         domain, param_set, functional_groups;
-        apply_allee_effect=apply_allee_effect, submodel_caches=submodel_caches
+        apply_allee_effect=apply_allee_effect, submodel_caches=submodel_caches,
+        bounds=bounds
     )
 end
 function run_model(
@@ -486,7 +504,8 @@ function run_model(
     functional_groups::Vector{Vector{FunctionalGroup}};
     sim_cache=nothing,
     apply_allee_effect::Bool=true,
-    submodel_caches=nothing
+    submodel_caches=nothing,
+    bounds=nothing
 )::NamedTuple
     setup()
     ps = DataCube(Vector(param_set); factors=names(param_set))
@@ -496,7 +515,8 @@ function run_model(
         functional_groups;
         sim_cache=sim_cache,
         apply_allee_effect=apply_allee_effect,
-        submodel_caches=submodel_caches
+        submodel_caches=submodel_caches,
+        bounds=bounds
     )
 end
 function run_model(
@@ -505,7 +525,8 @@ function run_model(
     functional_groups::Vector{Vector{FunctionalGroup}};
     sim_cache=nothing,
     apply_allee_effect::Bool=true,
-    submodel_caches=nothing
+    submodel_caches=nothing,
+    bounds=nothing
 )::NamedTuple
     corals = to_coral_spec(param_set)
     cache = isnothing(sim_cache) ? setup_cache(domain) : sim_cache
@@ -722,6 +743,20 @@ function run_model(
         MCDA_approach = mcda_methods()[Int64(param_set[At("mcda_method")])]
     else
         MCDA_approach = nothing
+    end
+
+    # Fixed bounds of the criteria, only for methods that use them (SPOTIS). `run_scenarios`
+    # builds them once for all its scenarios; a single scenario builds its own.
+    MCDA_bounds = if !decision.use_bounds(MCDA_approach)
+        (CAq=nothing, Fog=nothing, LvM=nothing)
+    elseif isnothing(bounds)
+        (
+            CAq=decision.criteria_bounds(CAqCriteriaWeights, domain, param_set),
+            Fog=decision.criteria_bounds(FogCriteriaWeights, domain, param_set),
+            LvM=decision.criteria_bounds(LvMCriteriaWeights, domain, param_set)
+        )
+    else
+        bounds
     end
 
     # Number of time steps in environmental layers to look ahead when making decisions
@@ -1054,7 +1089,7 @@ function run_model(
     # mutated in place by the phases
     intervention_state = (;
         # Domain, run mode and random numbers
-        domain, is_guided, MCDA_approach, rng,
+        domain, is_guided, MCDA_approach, MCDA_bounds, rng,
 
         # Projections and current state
         current_loc_cover, dhw_projection, leftover_space_m²,

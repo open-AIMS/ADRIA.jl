@@ -9,9 +9,12 @@ function _collect_scenario_results(
     scenario::Union{AbstractVector,DataFrameRow},
     functional_groups::Vector{Vector{FunctionalGroup}};
     sim_cache=nothing,
-    submodel_caches=nothing
+    submodel_caches=nothing,
+    bounds=nothing
 )::NamedTuple
-    result_set = run_model(domain, scenario, functional_groups; sim_cache, submodel_caches)
+    result_set = run_model(
+        domain, scenario, functional_groups; sim_cache, submodel_caches, bounds
+    )
     threshold = parse(Float32, ENV["ADRIA_THRESHOLD"])
 
     rs_raw::Array{Float64} = result_set.raw

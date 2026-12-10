@@ -63,7 +63,10 @@ function decision_matrix(
     criteria_names::Vector{T2},
     criteria_vals::Matrix
 )::YAXArray where {T<:Union{String,Symbol},T2<:Union{String,Symbol}}
-    return DataCube(criteria_vals; location=loc_names, criteria=criteria_names)
+    dm = DataCube(copy(criteria_vals); location=loc_names, criteria=criteria_names)
+    cap_criteria!(dm)
+
+    return dm
 end
 function decision_matrix(
     loc_names::Vector{T},
@@ -84,12 +87,31 @@ function decision_matrix(
 end
 
 """
+    cap_criteria!(dm::YAXArray)::Nothing
+
+Cap the criteria of a decision matrix that have a cap in `CRITERIA_VALUE_CAPS`. Every way of
+filling a decision matrix applies the same caps.
+
+# Arguments
+- `dm` : Decision matrix
+"""
+function cap_criteria!(dm::YAXArray)::Nothing
+    for (j, criteria_name) in enumerate(dm.criteria.val)
+        cap = get(CRITERIA_VALUE_CAPS, Symbol(criteria_name), Inf)
+        @views dm.data[:, j] .= min.(dm.data[:, j], cap)
+    end
+
+    return nothing
+end
+
+"""
     update_criteria_values!(dm::YAXArray, values::Matrix)::Nothing
     update_criteria_values!(dm::YAXArray; kwargs...)::Nothing
 
 # Arguments
 - `dm` : Decision matrix
-- `values` : New criteria values to update decision matrix with
+- `values` : New criteria values to update decision matrix with, in the order of the criteria
+    of `dm`
 - `kwargs` : New values to assign for specified criteria
 
 # Returns
@@ -97,6 +119,8 @@ Nothing
 """
 function update_criteria_values!(dm::YAXArray, values::Matrix)::Nothing
     dm.data .= values
+
+    cap_criteria!(dm)
 
     return nothing
 end
@@ -113,6 +137,8 @@ function update_criteria_values!(dm::YAXArray; kwargs...)::Nothing
             dm[criteria = At(criteria_name)] .= value
         end
     end
+
+    cap_criteria!(dm)
 
     return nothing
 end
@@ -135,31 +161,72 @@ function filter_criteria(prefs::T, remove::Vector)::T where {T<:DecisionPreferen
 end
 
 """
-    solve(dp::T, dm::YAXArray, method::DataType) where {T<:DecisionPreference}
-    solve(dp::T, dm::YAXArray, method::Function) where {T<:DecisionPreference}
+    solve(
+        dp::T, dm::YAXArray, method::DataType; bounds::OptionalBounds=nothing
+    ) where {T<:DecisionPreference}
+    solve(
+        dp::T, dm::YAXArray, method::Function; bounds::OptionalBounds=nothing
+    ) where {T<:DecisionPreference}
+    solve(
+        dp::T,
+        dm::YAXArray,
+        ::Type{JMcDM.SPOTIS.SpotisMethod};
+        bounds::OptionalBounds=nothing
+    ) where {T<:DecisionPreference}
 
 # Arguments
 - `dp` : DecisionPreference
 - `dm` : the decision matrix to assess
 - `method` : An MCDA method provided by the JMcDM package
+- `bounds` : SPOTIS only. Criterion name => `(lo, hi)`, see [`criteria_bounds`](@ref). With
+    them every criterion is scaled by fixed bounds, so a value means the same in every
+    decision matrix. Without them SPOTIS scales each criterion by its minimum and maximum
+    in `dm`. Must cover every criterion of `dm`, and the values of `dm` must be within them
+    (see [`check_within_bounds`](@ref)). Ignored by the other methods, so the same call
+    works for any method.
 
 # Returns
 JMcDM result type (to confirm)
 """
 function solve(
-    dp::T, dm::YAXArray, method::DataType
+    dp::T, dm::YAXArray, method::DataType; bounds::OptionalBounds=nothing
 ) where {T<:DecisionPreference}
     return mcdm(MCDMSetting(dm.data, dp.weights, dp.directions), method())
 end
 function solve(
-    dp::T, dm::YAXArray, ::Type{JMcDM.MOORA.MooraMethod}
+    dp::T, dm::YAXArray, ::Type{JMcDM.MOORA.MooraMethod}; bounds::OptionalBounds=nothing
 ) where {T<:DecisionPreference}
     # `mcdm(..., MooraMethod())` ignores the method stored in `MooraMethod` and runs
     # JMcDM's default `:reference` form, so the ratio form is requested explicitly.
     return JMcDM.MOORA.moora(Matrix(dm.data), dp.weights, dp.directions; method=:ratio)
 end
 function solve(
-    dp::T, dm::YAXArray, method::Function
+    dp::T,
+    dm::YAXArray,
+    ::Type{JMcDM.SPOTIS.SpotisMethod};
+    bounds::OptionalBounds=nothing
+) where {T<:DecisionPreference}
+    data = Matrix{Float64}(dm.data)
+    if isnothing(bounds)
+        return JMcDM.SPOTIS.spotis(data, dp.weights, dp.directions)
+    end
+
+    criteria = Vector{Symbol}(Symbol.(collect(dm.criteria.val)))
+    missing_bounds = filter(c -> !haskey(bounds, c), criteria)
+    if !isempty(missing_bounds)
+        throw(ArgumentError("No bounds for the criteria $(missing_bounds)"))
+    end
+
+    lower = Float64[bounds[c][1] for c in criteria]
+    upper = Float64[bounds[c][2] for c in criteria]
+    check_within_bounds(data, criteria, lower, upper)
+
+    return JMcDM.SPOTIS.spotis(
+        data, dp.weights, dp.directions; lowerbounds=lower, upperbounds=upper
+    )
+end
+function solve(
+    dp::T, dm::YAXArray, method::Function; bounds::OptionalBounds=nothing
 ) where {T<:DecisionPreference}
     return method(dm.data, dp.weights, dp.directions)
 end
@@ -175,14 +242,15 @@ Note: Ignores constant criteria values.
 - `dp` : DecisionPreferences
 - `dm` : The decision matrix to assess
 - `method` : An MCDA method provided by the JMcDM package
+- `bounds` : Passed to [`solve`](@ref); only SPOTIS uses them
 
 # Returns
 Index of locations ordered by their rank
 """
 function rank_by_index(
-    dp::T, dm::YAXArray, method::Union{Function,DataType}
+    dp::T, dm::YAXArray, method::Union{Function,DataType}; bounds::OptionalBounds=nothing
 )::Vector{Int64} where {T<:DecisionPreference}
-    decision_results = criteria_aggregated_scores(dp, dm, method)
+    decision_results = criteria_aggregated_scores(dp, dm, method; bounds=bounds)
     is_maximal = decision_results.bestIndex == argmax(decision_results.scores)
     return sortperm(decision_results.scores; rev=is_maximal)
 end
@@ -198,12 +266,13 @@ Note: Ignores constant criteria values.
 - `dp` : DecisionPreferences
 - `dm` : The decision matrix to assess
 - `method` : An MCDA method provided by the JMcDM package
+- `bounds` : Passed to [`solve`](@ref); only SPOTIS uses them
 
 # Returns
 Returns raw aggreagted score for a set of locations
 """
 function criteria_aggregated_scores(
-    dp::T, dm::YAXArray, method::Union{Function,DataType}
+    dp::T, dm::YAXArray, method::Union{Function,DataType}; bounds::OptionalBounds=nothing
 )::NamedTuple where {T<:DecisionPreference}
     # Identify valid, non-constant, columns for use in MCDA
     is_const = Bool[length(x) == 1 for x in unique.(eachcol(dm.data))]
@@ -219,7 +288,7 @@ function criteria_aggregated_scores(
     end
 
     # Assess decision matrix only using valid (non-constant) criteria
-    res = solve(dp, dm[criteria = .!is_const], method)
+    res = solve(dp, dm[criteria = .!is_const], method; bounds=bounds)
 
     if all(isnan.(res.scores))
         # This may happen if there are constants in the decision matrix
@@ -240,16 +309,21 @@ Returns the selected location names ordered by their rank.
 - `dm` : The decision matrix to assess
 - `method` : An MCDA method provided by the JMcDM package
 - `min_locs` : Minimum number of locations to select
+- `bounds` : Passed to [`solve`](@ref); only SPOTIS uses them
 
 # Returns
 Name of selected locations ordered by their rank
 """
 function select_locations(
-    dp::T, dm::YAXArray, method::Union{Function,DataType}, min_locs::Int64
+    dp::T,
+    dm::YAXArray,
+    method::Union{Function,DataType},
+    min_locs::Int64;
+    bounds::OptionalBounds=nothing
 )::Vector{<:Union{String,Symbol,Int64}} where {T<:DecisionPreference}
     local rank_idx
     try
-        rank_idx = rank_by_index(dp, dm, method)
+        rank_idx = rank_by_index(dp, dm, method; bounds=bounds)
     catch err
         if err isa DomainError
             # Return empty matrix to signify no ranks
@@ -297,6 +371,7 @@ selected_locs = select_locations(
 - `method` : An MCDA method provided by the JMcDM package
 - `considered_locs` : Locations to consider for selection
 - `min_locs` : Minimum number of locations to select
+- `bounds` : Passed to [`solve`](@ref); only SPOTIS uses them
 
 # Returns
 Name of selected locations ordered by their rank
@@ -306,13 +381,14 @@ function select_locations(
     dm::YAXArray,
     method::Union{Function,DataType},
     considered_locs::Vector{<:Union{Int64,String,Symbol}},
-    min_locs::Int64
+    min_locs::Int64;
+    bounds::OptionalBounds=nothing
 )::Vector{<:Union{String,Symbol,Int64}} where {T<:DecisionPreference}
     if length(considered_locs) == 0
         return String[]
     end
 
-    return select_locations(dp, dm, method, min_locs)
+    return select_locations(dp, dm, method, min_locs; bounds=bounds)
 end
 
 """
