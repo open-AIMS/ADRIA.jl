@@ -161,6 +161,50 @@ function nearest_neighbor_distances(dom::Domain, n_neighbors::Int64)::Vector{Flo
 end
 
 """
+    farthest_point_ordering(coords::Vector{Tuple{Float64,Float64}})::Vector{Int64}
+
+Order locations by Farthest Point Sampling (greedy max-min).
+
+Starts from the location closest to the centroid of all coordinates, then repeatedly
+selects the location whose minimum distance to the already selected set is the largest.
+Every prefix of the returned ordering is therefore a well spread out subset of
+locations, whatever its length.
+
+# Arguments
+- `coords` : Coordinates (longitude, latitude) of each location
+
+# Returns
+Location indices in Farthest Point Sampling order.
+"""
+function farthest_point_ordering(
+    coords::Vector{Tuple{Float64,Float64}}
+)::Vector{Int64}
+    n_locs = length(coords)
+    n_locs == 0 && return Int64[]
+
+    centroid = (mean(first.(coords)), mean(last.(coords)))
+    order = zeros(Int64, n_locs)
+    order[1] = argmin([Distances.haversine(coord, centroid) for coord in coords])
+
+    # Distance of each location to its closest selected location. Selected locations are
+    # set to -Inf so they are never picked again, and `min` keeps them there.
+    min_dist = [Distances.haversine(coord, coords[order[1]]) for coord in coords]
+    min_dist[order[1]] = -Inf
+
+    for i in 2:n_locs
+        order[i] = argmax(min_dist)
+        min_dist[order[i]] = -Inf
+        i == n_locs && break
+
+        for j in 1:n_locs
+            min_dist[j] = min(min_dist[j], Distances.haversine(coords[j], coords[order[i]]))
+        end
+    end
+
+    return order
+end
+
+"""
     param_table(d::Domain)::DataFrame
 
 Get model fieldnames and their parameter values.

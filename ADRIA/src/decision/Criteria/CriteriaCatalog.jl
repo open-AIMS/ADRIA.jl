@@ -94,15 +94,25 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         name="Cluster Diversity",
         description="Importance of selecting locations from clusters that are under-represented."
     ),
-    :geographic_separation => (
+    :geographical_isolation => (
         val=1.0,
         ptype="continuous",
         dist=Uniform,
         dist_params=(0.0, 1.0),
         direction=minimum,
         bounds=_unit_bounds,
-        name="Geographic Separation",
-        description="Importance of the mean distance of a location to its neighbors."
+        name="Geographical Isolation",
+        description="Importance of how isolated a location is (its mean distance to its nearest neighbors)."
+    ),
+    :geographical_spread => (
+        val=1.0,
+        ptype="continuous",
+        dist=Uniform,
+        dist_params=(0.0, 1.0),
+        direction=maximum,
+        bounds=_unit_bounds,
+        name="Geographical Spread",
+        description="Importance of geographically spreading the selected locations: locations are ranked by Farthest Point Sampling, so the highest ranked ones cover the domain evenly."
     ),
     :connectivity => (
         val=1.0,
