@@ -84,6 +84,16 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         name="Coral Cover",
         description="Importance of coral cover (lower cover means more available space)."
     ),
+    :juvenile_share => (
+        val=0.5,
+        ptype="continuous",
+        dist=Uniform,
+        dist_params=(0.0, 1.0),
+        direction=minimum,
+        bounds=_unit_bounds,
+        name="Juvenile Share",
+        description="Prefer locations where juveniles make up a small share of coral cover (adults present but recruitment failing). Rank-transformed among candidates; locations below a minimum total cover are given a neutral value."
+    ),
     :cluster_diversity => (
         val=1.0,
         ptype="continuous",

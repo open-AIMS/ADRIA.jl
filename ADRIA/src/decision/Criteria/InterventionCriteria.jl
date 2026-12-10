@@ -6,6 +6,7 @@ const CAq_CRITERIA = (
     Criterion(:out_spread; val=0.80, dist_params=(0.2, 1.0)),
     Criterion(:depth; val=1.0, dist_params=(0.8, 1.0)),
     Criterion(:coral_cover; val=0.7),
+    Criterion(:juvenile_share; val=0.5),
     Criterion(:cluster_diversity; val=0.7),
     Criterion(:geographical_isolation; val=0.8),
     Criterion(:geographical_spread; val=0.0)
