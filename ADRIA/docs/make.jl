@@ -9,7 +9,15 @@ makedocs(;
     sitename="ADRIA.jl",
     format=DocumenterVitepress.MarkdownVitepress(;
         repo="github.com/open-AIMS/ADRIA.jl",
-        devbranch="main"
+        devbranch="main",
+        # The default deploy decision ignores tag_prefix, so ADRIA-v* tags never deploy
+        deploy_decision=Documenter.deploy_folder(
+            Documenter.auto_detect_deploy_system();
+            repo="github.com/open-AIMS/ADRIA.jl",
+            devbranch="main",
+            push_preview=false,
+            tag_prefix="ADRIA-"
+        )
     ),
     pages=[
         "index.md",
