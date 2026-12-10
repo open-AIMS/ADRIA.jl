@@ -5,6 +5,7 @@
 # decision matrix, so that a value means the same whatever the other locations are.
 # Methods that use bounds (see `use_bounds`):
 #   - SPOTIS (`JMcDM.SPOTIS.SpotisMethod`)
+#
 # All other methods (COCOSO, MAIRCA, MOORA, PIV, VIKOR) ignore them and scale each criterion
 # by the values of the decision matrix they are given. To make another method use bounds,
 # add it to `use_bounds` and handle the `bounds` keyword in its `solve` method.
@@ -15,11 +16,10 @@
 
 """
 Caps on the values of the criteria in a decision matrix: criterion => cap. Values above the
-cap are treated as equal. Only `coral_cover`; `heat_stress` is capped on its input, see
-`CRITERIA_INPUT_CAPS`. The cap is also the upper bound of the criterion, so both change
+cap are treated as equal. The cap is also the upper bound of the criterion, so both change
 together.
 
-The cap of `coral_cover` is a reference maximum above the cover the model reaches: in the
+- `coral_cover` : a reference maximum above the cover the model reaches: in the
 counterfactual runs on the GBR domain the highest relative cover (of the habitable area) is
 0.757, from an initial maximum of 0.594, so 0.8 caps almost nothing. The historical LTMP
 manta-tow record is not used to set it because its cover is not in the units of the model.
@@ -28,10 +28,12 @@ const CRITERIA_VALUE_CAPS = (coral_cover=0.8,)
 
 """
 Caps on the inputs a criterion is computed from, applied before the computation:
-criterion => cap. Only `heat_stress`, whose input is the Degree Heating Weeks (DHW): DHW above
-the cap are treated as equal before the projection (see [`weighted_projection`](@ref)), so one
-extreme value cannot stretch the scale of the criterion and the projection never exceeds the
-cap. The cap is also the upper bound of `heat_stress`, so both change together.
+criterion => cap.
+
+- `heat_stress` : DHW above the cap are treated as equal before the projection (see
+[`weighted_projection`](@ref)), so one extreme value cannot stretch the scale of the
+criterion and the projection never exceeds the cap. The cap is also the upper bound of
+`heat_stress`, so both change together.
 """
 const CRITERIA_INPUT_CAPS = (heat_stress=30.0,)
 
