@@ -36,7 +36,7 @@ function mcda_method_names()::Vector{String}
 end
 
 """
-    mcda_method_encoding(mcda_name::String)::Union{Int64, Nothing}
+    mcda_method_encoding(mcda_name::String)::Int64
 
 Find the scenario encoding of the given mcda method.
 Throws `ArgumentError` if method not found.
