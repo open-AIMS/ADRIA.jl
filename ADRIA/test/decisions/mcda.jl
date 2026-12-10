@@ -409,7 +409,7 @@ end
     @testset "Bounds shared by the scenarios of a run" begin
         dom = ADRIA_DOM_45
         scens = ADRIA.sample_guided(dom, 2^2)
-        scens.mcda_method .= Float64(ADRIA.mcda_method_encoding("SPOTIS"))
+        scens.mcda_method .= Float64(ADRIA.decision.mcda_method_encoding("SPOTIS"))
         scens.depth_min .= [2.0, 5.0, 3.0, 4.0]
         scens.depth_offset .= [10.0, 5.0, 20.0, 1.0]
         cube = ADRIA.DataCube(
@@ -429,13 +429,13 @@ end
         @test shared.CAq[:heat_stress] == (0.0, min(highest, cap))
 
         # Scenarios that do not use the bounds do not count
-        scens.mcda_method[1:2] .= Float64(ADRIA.mcda_method_encoding("MOORA"))
+        scens.mcda_method[1:2] .= Float64(ADRIA.decision.mcda_method_encoding("MOORA"))
         cube = ADRIA.DataCube(
             Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
         )
         @test ADRIA.decision.run_criteria_bounds(dom, cube).CAq[:depth] == (3.0, 23.0)
 
-        scens.mcda_method .= Float64(ADRIA.mcda_method_encoding("MOORA"))
+        scens.mcda_method .= Float64(ADRIA.decision.mcda_method_encoding("MOORA"))
         cube = ADRIA.DataCube(
             Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
         )
@@ -492,7 +492,7 @@ end
     n_locs = length(dom.loc_ids)
     ADRIA.fix_factor!(
         dom;
-        mcda_method=Float64(ADRIA.mcda_method_encoding("SPOTIS")),
+        mcda_method=Float64(ADRIA.decision.mcda_method_encoding("SPOTIS")),
         iv_CAq_N_TA=500_000.0,
         iv_CAq_N_CA=500_000.0,
         iv_CAq_N_CNA=500_000.0,
@@ -504,7 +504,7 @@ end
         iv_CAq_strategy=Float64(ADRIA.DECISION_STRATEGY[:periodic])
     )
     scens = ADRIA.sample_guided(dom, 2)
-    @test all(scens.mcda_method .== ADRIA.mcda_method_encoding("SPOTIS"))
+    @test all(scens.mcda_method .== ADRIA.decision.mcda_method_encoding("SPOTIS"))
 
     # Both calls raise an ArgumentError if a criterion falls outside its bounds
     @testset "rank_locations selects locations" begin
