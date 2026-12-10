@@ -526,7 +526,8 @@ check("criteria_spatial_plots") do
     dhw_scens = example_dom.dhw_scens[:, :, Int64(scen["dhw_scenario"])]
     plan_horizon = Int64(scen["plan_horizon"])
     dhw_projection = ADRIA.decision.weighted_projection(
-        dhw_scens, 1, plan_horizon, size(dhw_scens, 1); cap=ADRIA.decision.HEAT_SATURATION
+        dhw_scens, 1, plan_horizon, size(dhw_scens, 1);
+        cap=ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
     )
     area_weighted_conn = example_dom.conn.data .* ADRIA.loc_k_area(example_dom)
     conn_cache = similar(area_weighted_conn)

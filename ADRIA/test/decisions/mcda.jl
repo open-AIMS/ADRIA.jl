@@ -204,7 +204,7 @@ if hasmethod(
         plan_horizon = Int64(scen["plan_horizon"])
         dhw_projection = ADRIA.decision.weighted_projection(
             dhw_scens, 1, plan_horizon, size(dhw_scens, 1);
-            cap=ADRIA.decision.HEAT_SATURATION
+            cap=ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
         )
 
         # Connectivity
@@ -339,7 +339,7 @@ end
             [:loc1, :loc2], [:coral_cover, :depth]; coral_cover=[0.3, 0.9], depth=[1.0, 2.0]
         )
         @test dm.data[:, 1] ≈
-            [0.3, ADRIA.decision.COVER_SATURATION]
+            [0.3, ADRIA.decision.CRITERIA_VALUE_CAPS.coral_cover]
         @test dm.data[:, 2] ≈ [1.0, 2.0]
     end
 
@@ -351,23 +351,23 @@ end
         by_matrix = ADRIA.decision_matrix([:loc1, :loc2], [:coral_cover, :depth])
         ADRIA.update_criteria_values!(by_matrix, [0.3 1.0; 0.9 2.0])
         @test by_matrix.data == by_name.data
-        @test by_matrix.data[:, 1] ≈ [0.3, ADRIA.decision.COVER_SATURATION]
+        @test by_matrix.data[:, 1] ≈ [0.3, ADRIA.decision.CRITERIA_VALUE_CAPS.coral_cover]
     end
 
     @testset "DHW is capped before the projection" begin
         dhw = [10.0 45.0; 50.0 5.0; 20.0 31.0]
         capped = ADRIA.decision.weighted_projection(
-            dhw, 1, 2, 3; cap=ADRIA.decision.HEAT_SATURATION
+            dhw, 1, 2, 3; cap=ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
         )
         expected = ADRIA.decision.weighted_projection(
-            min.(dhw, ADRIA.decision.HEAT_SATURATION), 1, 2, 3
+            min.(dhw, ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress), 1, 2, 3
         )
         @test capped ≈ expected
         @test ADRIA.decision.weighted_projection(dhw, 1, 2, 3) != capped
     end
 
     @testset "The projection never exceeds the cap" begin
-        cap = ADRIA.decision.HEAT_SATURATION
+        cap = ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
         for horizon in (0, 1, 5, 20), tstep in (1, 15, 30)
             dhw = [60.0 * ((7i + 13j) % 100) / 100 for i = 1:30, j = 1:8]
             proj = ADRIA.decision.weighted_projection(dhw, tstep, horizon, 30; cap=cap)
@@ -393,8 +393,10 @@ end
             @test all(lo <= hi for (lo, hi) in values(bounds))
 
             # The upper bounds are the saturation values the criteria are capped at
-            @test bounds[:heat_stress] == (0.0, ADRIA.decision.HEAT_SATURATION)
-            @test bounds[:coral_cover] == (0.0, ADRIA.decision.COVER_SATURATION)
+            @test bounds[:heat_stress] ==
+                (0.0, ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress)
+            @test bounds[:coral_cover] ==
+                (0.0, ADRIA.decision.CRITERIA_VALUE_CAPS.coral_cover)
 
             depth_min = Float64(scens[1, :depth_min])
             depth_offset = Float64(scens[1, :depth_offset])
@@ -416,7 +418,8 @@ end
         shared = ADRIA.decision.run_criteria_bounds(dom, cube)
         @test shared.CAq[:depth] == (2.0, 23.0)
         @test shared.Fog[:depth] == shared.CAq[:depth]
-        @test shared.CAq[:heat_stress] == (0.0, ADRIA.decision.HEAT_SATURATION)
+        @test shared.CAq[:heat_stress] ==
+            (0.0, ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress)
 
         # Scenarios that do not use the bounds do not count
         scens.mcda_method[1:2] .= Float64(ADRIA.mcda_method_encoding("MOORA"))

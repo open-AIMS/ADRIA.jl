@@ -165,7 +165,8 @@ function rank_locations(
         end
 
         dhw_projection = weighted_projection(
-            dhw_scens, 1, plan_horizon, size(dhw_scens, 1); cap=HEAT_SATURATION
+            dhw_scens, 1, plan_horizon, size(dhw_scens, 1);
+            cap=CRITERIA_INPUT_CAPS.heat_stress
         )
 
         # Create shared decision matrix

@@ -89,7 +89,7 @@ end
 """
     saturate_criteria!(dm::YAXArray)::Nothing
 
-Cap the criteria of a decision matrix that have a cap in `CRITERIA_CAPS`. Every way of
+Cap the criteria of a decision matrix that have a cap in `CRITERIA_VALUE_CAPS`. Every way of
 filling a decision matrix applies the same caps.
 
 # Arguments
@@ -97,7 +97,7 @@ filling a decision matrix applies the same caps.
 """
 function saturate_criteria!(dm::YAXArray)::Nothing
     for (j, criteria_name) in enumerate(dm.criteria.val)
-        cap = get(CRITERIA_CAPS, Symbol(criteria_name), Inf)
+        cap = get(CRITERIA_VALUE_CAPS, Symbol(criteria_name), Inf)
         @views dm.data[:, j] .= min.(dm.data[:, j], cap)
     end
 
@@ -126,9 +126,9 @@ function update_criteria_values!(dm::YAXArray, values::Matrix)::Nothing
 end
 function update_criteria_values!(dm::YAXArray; kwargs...)::Nothing
     for (criteria_name, value) in kwargs
-        # Saturate criteria that have a cap (see `CRITERIA_CAPS`)
-        if haskey(CRITERIA_CAPS, criteria_name)
-            value = min.(value, CRITERIA_CAPS[criteria_name])
+        # Saturate criteria that have a cap (see `CRITERIA_VALUE_CAPS`)
+        if haskey(CRITERIA_VALUE_CAPS, criteria_name)
+            value = min.(value, CRITERIA_VALUE_CAPS[criteria_name])
         end
 
         # Convert Vector to appropriate format for YAXArray assignment

@@ -162,7 +162,7 @@ exceeds `cap`. A window of one timestep gives its value.
 - `tstep` : Current timestep
 - `plan_horizon` : Number of timesteps to look ahead
 - `timeframe` : Last timestep of the simulation, which cuts the window
-- `cap` : Values above `cap` are set to `cap` before the projection, e.g. `HEAT_SATURATION`
+- `cap` : Values above `cap` are set to `cap` before the projection, e.g. `CRITERIA_INPUT_CAPS.heat_stress`
     for DHW. No cap by default.
 
 # Returns

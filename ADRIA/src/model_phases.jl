@@ -363,7 +363,7 @@ function _update_guided_state!(
     dhw_p .= dhw_scen
     dhw_p[tstep, :] .= dhw_t
     dhw_projection .= weighted_projection(
-        dhw_p, tstep, plan_horizon, tf; cap=decision.HEAT_SATURATION
+        dhw_p, tstep, plan_horizon, tf; cap=decision.CRITERIA_INPUT_CAPS.heat_stress
     )
 
     # Determine connectivity strength weighting by area.

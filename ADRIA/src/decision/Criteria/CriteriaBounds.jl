@@ -14,28 +14,26 @@
 # reaches only part of its bounds counts for less in SPOTIS than its weight says.
 
 """
-Degree Heating Weeks (DHW) at which the heat stress criterion saturates. DHW above this value
-are treated as equal before the projection, so one extreme value cannot stretch the scale of
-the criterion. It is also the upper bound of `heat_stress`, so both change together.
+Caps on the values of the criteria in a decision matrix: criterion => cap. Values above the
+cap are treated as equal. Only `coral_cover`; `heat_stress` is capped on its input, see
+`CRITERIA_INPUT_CAPS`. The cap is also the upper bound of the criterion, so both change
+together.
+
+The cap of `coral_cover` is a reference maximum above the cover the model reaches: in the
+counterfactual runs on the GBR domain the highest relative cover (of the habitable area) is
+0.757, from an initial maximum of 0.594, so 0.8 caps almost nothing. The historical LTMP
+manta-tow record is not used to set it because its cover is not in the units of the model.
 """
-const HEAT_SATURATION::Float64 = 30.0
+const CRITERIA_VALUE_CAPS = (coral_cover=0.8,)
 
 """
-Relative coral cover at which the coral cover criterion saturates; cover above it is treated
-as equal in the decision matrix. It is also the upper bound of `coral_cover`, so both change
-together. It is a reference maximum above the cover the model reaches: in the counterfactual
-runs on the GBR domain the highest relative cover (of the habitable area) is 0.757, from an
-initial maximum of 0.594, so 0.8 caps almost nothing. The historical LTMP manta-tow record is
-not used to set it because its cover is not in the units of the model.
+Caps on the inputs a criterion is computed from, applied before the computation:
+criterion => cap. Only `heat_stress`, whose input is the Degree Heating Weeks (DHW): DHW above
+the cap are treated as equal before the projection (see [`weighted_projection`](@ref)), so one
+extreme value cannot stretch the scale of the criterion and the projection never exceeds the
+cap. The cap is also the upper bound of `heat_stress`, so both change together.
 """
-const COVER_SATURATION::Float64 = 0.8
-
-"""
-Criteria whose values are capped when written to a decision matrix: criterion => cap.
-`heat_stress` is capped on the DHW before its projection instead, see
-[`weighted_projection`](@ref).
-"""
-const CRITERIA_CAPS = Dict{Symbol,Float64}(:coral_cover => COVER_SATURATION)
+const CRITERIA_INPUT_CAPS = (heat_stress=30.0,)
 
 """
 Fixed `(lo, hi)` bounds per criterion name, see [`criteria_bounds`](@ref), or `nothing`.
@@ -63,21 +61,21 @@ _unit_bounds(dom, params::YAXArray)::Tuple{Float64,Float64} = (0.0, 1.0)
     _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
 
 Bounds of `heat_stress`, the projection of the DHW (see `weighted_projection`): none to
-`HEAT_SATURATION`, the cap applied before the projection. The projection is a weighted
+`CRITERIA_INPUT_CAPS.heat_stress`, the cap applied before the projection. The projection is a weighted
 root mean square of the capped values of its window, so it never exceeds the cap.
 """
 function _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
-    return (0.0, HEAT_SATURATION)
+    return (0.0, CRITERIA_INPUT_CAPS.heat_stress)
 end
 
 """
     _coral_cover_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
 
 Bounds of `coral_cover`: none to the highest value the criterion can take. The criterion is
-the cover itself, capped at `COVER_SATURATION` in the decision matrix, so that is the bound.
+the cover itself, capped at `CRITERIA_VALUE_CAPS.coral_cover` in the decision matrix, so that is the bound.
 """
 function _coral_cover_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
-    return (0.0, COVER_SATURATION)
+    return (0.0, CRITERIA_VALUE_CAPS.coral_cover)
 end
 
 """
