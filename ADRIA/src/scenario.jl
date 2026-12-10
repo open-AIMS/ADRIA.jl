@@ -206,9 +206,6 @@ function run_scenarios(
         Matrix(scenarios_df); scenarios=1:nrow(scenarios_df), factors=names(scenarios_df)
     )
 
-    # One set of criteria bounds for all scenarios, `nothing` if no scenario uses them
-    run_bounds = decision.run_criteria_bounds(dom, scenarios_matrix)
-
     # Pre-allocate FunctionalGroup buffers so each scenario run can reuse memory.
     # Buffer contents grow over time as size classes accumulate; reusing avoids repeated
     # large allocations. In the parallel path one buffer set is created per thread to
@@ -261,6 +258,11 @@ function run_scenarios(
             dom = switch_RCPs!(dom, rcp)
             target_rows = findall(
                 scenarios_matrix[factors = At("RCP")] .== parse(Float64, rcp)
+            )
+            # Criteria bounds shared by the scenarios of this RCP (its DHW data set the
+            # heat stress bound), `nothing` if no scenario uses them
+            run_bounds = decision.run_criteria_bounds(
+                dom, scenarios_matrix[target_rows, :]
             )
             scen_args = collect(
                 _scenario_args(dom, scenarios_matrix, rcp, length(target_rows))
@@ -319,6 +321,15 @@ function run_scenarios(
             run_msg = "Running $(nrow(scens)) scenarios for RCP $rcp"
 
             dom = switch_RCPs!(dom, rcp)
+            run_bounds = decision.run_criteria_bounds(
+                dom,
+                scenarios_matrix[
+                    findall(
+                        scenarios_matrix[factors = At("RCP")] .== parse(Float64, rcp)
+                    ),
+                    :
+                ]
+            )
             scen_args = collect(
                 _scenario_args(dom, scenarios_matrix, rcp, size(scenarios_matrix, 1))
             )

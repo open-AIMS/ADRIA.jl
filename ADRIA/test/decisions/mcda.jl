@@ -393,8 +393,9 @@ end
             @test all(lo <= hi for (lo, hi) in values(bounds))
 
             # The upper bounds are the saturation values the criteria are capped at
-            @test bounds[:heat_stress] ==
-                (0.0, ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress)
+            @test bounds[:heat_stress][1] == 0.0
+            @test 0.0 < bounds[:heat_stress][2] <=
+                ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
             @test bounds[:coral_cover] ==
                 (0.0, ADRIA.decision.CRITERIA_VALUE_CAPS.coral_cover)
 
@@ -418,8 +419,14 @@ end
         shared = ADRIA.decision.run_criteria_bounds(dom, cube)
         @test shared.CAq[:depth] == (2.0, 23.0)
         @test shared.Fog[:depth] == shared.CAq[:depth]
-        @test shared.CAq[:heat_stress] ==
-            (0.0, ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress)
+
+        # The heat stress bound is the highest DHW of the scenarios used, up to the cap
+        cap = ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
+        dhw_ids = unique(Int64.(scens.dhw_scenario))
+        highest = maximum(
+            (maximum(dom.dhw_scens[:, :, i]) for i in dhw_ids if i > 0); init=0.0
+        )
+        @test shared.CAq[:heat_stress] == (0.0, min(highest, cap))
 
         # Scenarios that do not use the bounds do not count
         scens.mcda_method[1:2] .= Float64(ADRIA.mcda_method_encoding("MOORA"))

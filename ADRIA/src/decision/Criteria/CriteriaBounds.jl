@@ -32,8 +32,8 @@ criterion => cap.
 
 - `heat_stress` : DHW above the cap are treated as equal before the projection (see
 [`weighted_projection`](@ref)), so one extreme value cannot stretch the scale of the
-criterion and the projection never exceeds the cap. The cap is also the upper bound of
-`heat_stress`, so both change together.
+criterion and the projection never exceeds the cap. The cap is the highest upper bound
+`heat_stress` can have, see `_heat_stress_bounds`.
 """
 const CRITERIA_INPUT_CAPS = (heat_stress=30.0,)
 
@@ -62,12 +62,27 @@ _unit_bounds(dom, params::YAXArray)::Tuple{Float64,Float64} = (0.0, 1.0)
 """
     _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
 
-Bounds of `heat_stress`, the projection of the DHW (see `weighted_projection`): none to
-`CRITERIA_INPUT_CAPS.heat_stress`, the cap applied before the projection. The projection is a weighted
-root mean square of the capped values of its window, so it never exceeds the cap.
+Bounds of `heat_stress`, the projection of the DHW (see `weighted_projection`): none to the
+highest DHW of the scenarios, at most `CRITERIA_INPUT_CAPS.heat_stress`.
+
+`heat_stress` is not a DHW but a weighted root mean square of the DHW of a window, capped
+before the projection. Such an average of values never exceeds the highest of them, so no
+projection exceeds the highest capped DHW of the data. The bound is that DHW and not the
+cap itself, because a bound far above the values the criterion takes (e.g. 30 when the DHW
+never exceeds 15) would compress it into part of the SPOTIS scale and lower its effective
+weight. It is also not a general property of the criterion: it depends on this projection
+and on the DHW data.
+
+The DHW data depend on the RCP of the domain, so these bounds are for the RCP the domain is
+set to, and the bounds of a run are built once per RCP. The DHW considered are those of the
+`dhw_scenario` of `params` (no DHW for `dhw_scenario` 0). With no DHW above 0 there is
+nothing to scale, so the bound is the cap.
 """
 function _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
-    return (0.0, CRITERIA_INPUT_CAPS.heat_stress)
+    cap = CRITERIA_INPUT_CAPS.heat_stress
+    dhw_ids = filter(>(0), unique(Int64.(_scenario_params(params, "dhw_scenario"))))
+    highest = maximum((maximum(dom.dhw_scens[:, :, i]) for i in dhw_ids); init=0.0)
+    return (0.0, highest > 0.0 ? min(Float64(highest), cap) : cap)
 end
 
 """
@@ -166,9 +181,10 @@ end
 """
     run_criteria_bounds(dom, scens::YAXArray)
 
-Bounds of the criteria of every intervention, built once for all the scenarios `scens` of a
-run (`scenarios` x `factors`) and shared by them. Only the guided scenarios whose method
-uses bounds (see [`use_bounds`](@ref)) count.
+Bounds of the criteria of every intervention, built once for all the scenarios `scens`
+(`scenarios` x `factors`) and shared by them. `dom` must be set to the RCP of `scens`, as
+the heat stress bound depends on its DHW data: a run builds them once per RCP. Only the
+guided scenarios whose method uses bounds (see [`use_bounds`](@ref)) count.
 
 # Returns
 `nothing` if no scenario needs bounds, else a `NamedTuple` `(CAq, Fog, LvM)` of
