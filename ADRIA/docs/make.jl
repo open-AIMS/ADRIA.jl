@@ -15,6 +15,7 @@ makedocs(;
             Documenter.auto_detect_deploy_system();
             repo="github.com/open-AIMS/ADRIA.jl",
             devbranch="main",
+            devurl="dev",
             push_preview=false,
             tag_prefix="ADRIA-"
         )
