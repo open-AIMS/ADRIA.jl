@@ -126,11 +126,6 @@ function update_criteria_values!(dm::YAXArray, values::Matrix)::Nothing
 end
 function update_criteria_values!(dm::YAXArray; kwargs...)::Nothing
     for (criteria_name, value) in kwargs
-        # Cap criteria that have a cap (see `CRITERIA_VALUE_CAPS`)
-        if haskey(CRITERIA_VALUE_CAPS, criteria_name)
-            value = min.(value, CRITERIA_VALUE_CAPS[criteria_name])
-        end
-
         # Convert Vector to appropriate format for YAXArray assignment
         if isa(value, Vector)
             # For vectors, materialize and assign element-wise to avoid broadcast issues with YAXArrays
@@ -142,6 +137,8 @@ function update_criteria_values!(dm::YAXArray; kwargs...)::Nothing
             dm[criteria = At(criteria_name)] .= value
         end
     end
+
+    cap_criteria!(dm)
 
     return nothing
 end
