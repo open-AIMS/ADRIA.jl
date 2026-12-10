@@ -64,7 +64,7 @@ function decision_matrix(
     criteria_vals::Matrix
 )::YAXArray where {T<:Union{String,Symbol},T2<:Union{String,Symbol}}
     dm = DataCube(copy(criteria_vals); location=loc_names, criteria=criteria_names)
-    saturate_criteria!(dm)
+    cap_criteria!(dm)
 
     return dm
 end
@@ -87,7 +87,7 @@ function decision_matrix(
 end
 
 """
-    saturate_criteria!(dm::YAXArray)::Nothing
+    cap_criteria!(dm::YAXArray)::Nothing
 
 Cap the criteria of a decision matrix that have a cap in `CRITERIA_VALUE_CAPS`. Every way of
 filling a decision matrix applies the same caps.
@@ -95,7 +95,7 @@ filling a decision matrix applies the same caps.
 # Arguments
 - `dm` : Decision matrix
 """
-function saturate_criteria!(dm::YAXArray)::Nothing
+function cap_criteria!(dm::YAXArray)::Nothing
     for (j, criteria_name) in enumerate(dm.criteria.val)
         cap = get(CRITERIA_VALUE_CAPS, Symbol(criteria_name), Inf)
         @views dm.data[:, j] .= min.(dm.data[:, j], cap)
@@ -120,13 +120,13 @@ Nothing
 function update_criteria_values!(dm::YAXArray, values::Matrix)::Nothing
     dm.data .= values
 
-    saturate_criteria!(dm)
+    cap_criteria!(dm)
 
     return nothing
 end
 function update_criteria_values!(dm::YAXArray; kwargs...)::Nothing
     for (criteria_name, value) in kwargs
-        # Saturate criteria that have a cap (see `CRITERIA_VALUE_CAPS`)
+        # Cap criteria that have a cap (see `CRITERIA_VALUE_CAPS`)
         if haskey(CRITERIA_VALUE_CAPS, criteria_name)
             value = min.(value, CRITERIA_VALUE_CAPS[criteria_name])
         end

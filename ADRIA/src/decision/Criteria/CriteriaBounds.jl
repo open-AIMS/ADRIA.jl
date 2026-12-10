@@ -217,7 +217,7 @@ end
 Check that every value of a decision matrix is within the bounds of its criterion. SPOTIS
 measures the distance to the best bound, so a value beyond it would be penalised instead
 of rewarded and the ranking would silently invert. A value outside its bounds is a fault of
-the rule of the bounds or of the saturation of the criterion, so it is an error, not
+the rule of the bounds or of the cap of the criterion, so it is an error, not
 clamped.
 `NaN` values are ignored. A tolerance of `1e-9` of the span absorbs floating point error.
 

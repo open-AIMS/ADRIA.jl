@@ -392,7 +392,7 @@ end
             @test Set(keys(bounds)) == Set(ADRIA.decision.criterion_names(W))
             @test all(lo <= hi for (lo, hi) in values(bounds))
 
-            # The upper bounds are the saturation values the criteria are capped at
+            # The upper bounds do not exceed the caps of the criteria
             @test bounds[:heat_stress][1] == 0.0
             @test 0.0 < bounds[:heat_stress][2] <=
                 ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
