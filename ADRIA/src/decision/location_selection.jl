@@ -110,6 +110,9 @@ function rank_locations(
         factors=names(scenarios)
     )
 
+    # Bounds shared by all the scenarios, only for methods that use them (SPOTIS)
+    run_bounds = run_criteria_bounds(dom, scens)
+
     CAq_pref = DecisionPreferences(CAqCriteriaWeights, dom, scens[1, :])
     Fog_pref = DecisionPreferences(FogCriteriaWeights, dom, scens[1, :])
     LvM_pref = DecisionPreferences(LvMCriteriaWeights, dom, scens[1, :])
@@ -141,14 +144,11 @@ function rank_locations(
         end
 
         MCDA_approach = mcda_methods()[Int64(scen[factors = At("mcda_method")][1])]
-        min_locs = min_iv_locs[scen_idx]
+        min_locs = Int64(min_iv_locs[scen_idx])
         MCDA_bounds = if use_bounds(MCDA_approach)
-            (
-                CAq=criteria_bounds(CAqCriteriaWeights, dom, scen),
-                Fog=criteria_bounds(FogCriteriaWeights, dom, scen)
-            )
+            run_bounds
         else
-            (CAq=nothing, Fog=nothing)
+            (CAq=nothing, Fog=nothing, LvM=nothing)
         end
 
         CAq_pref = DecisionPreferences(CAqCriteriaWeights, dom, scen)

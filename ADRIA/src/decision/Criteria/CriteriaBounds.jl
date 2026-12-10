@@ -43,12 +43,13 @@ Fixed `(lo, hi)` bounds per criterion name, see [`criteria_bounds`](@ref), or `n
 const OptionalBounds = Union{Nothing,AbstractDict{Symbol,<:Tuple{<:Real,<:Real}}}
 
 """
-    _scenario_param(params::YAXArray, name::AbstractString)::Float64
+    _scenario_params(params::YAXArray, name::AbstractString)::Vector{Float64}
 
-Value of the factor `name` in the parameters of one scenario.
+Values of the factor `name` in `params`: the parameters of one scenario, or of several
+scenarios (a `scenarios` dimension besides `factors`).
 """
-function _scenario_param(params::YAXArray, name::AbstractString)::Float64
-    return Float64(first(params[factors = At(name)]))
+function _scenario_params(params::YAXArray, name::AbstractString)::Vector{Float64}
+    return Float64.(vec(collect(params[factors = At(name)])))
 end
 
 """
@@ -82,16 +83,18 @@ end
 """
     _in_connectivity_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
 
-Bounds of `in_connectivity`, the fraction of other locations with a non-zero link into a
-location: none to the highest fraction in the connectivity data of the domain, in any year.
-This bounds the values of any scenario, as cover can only remove links.
+Bounds of `in_connectivity`, the number of non-zero links into a location (a link from the
+location to itself counts) divided by `n_locs - 1`: none to the highest value in the
+connectivity data of the domain. This bounds the values of any scenario, as cover can only
+remove links, and it can be above 1 if a location receives links from every location and
+from itself.
 """
 function _in_connectivity_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
     conn = dom.conn.data
     n_locs = size(conn, 1)
     n_locs > 1 || return (0.0, 0.0)
 
-    # Each location can only receive links from the other `n_locs - 1` locations
+    # The normalisation of `custom_indegree_centrality`
     n_sources = n_locs - 1
     return (0.0, maximum(count(!iszero, conn; dims=1)) / n_sources)
 end
@@ -100,11 +103,13 @@ end
     _depth_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
 
 Bounds of `depth`: the depth band of the scenario (`depth_min` to `depth_min + depth_offset`),
-which holds all the candidate locations.
+which holds all the candidate locations. For several scenarios, the band that holds the
+bands of all of them.
 """
 function _depth_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
-    depth_min = _scenario_param(params, "depth_min")
-    return (depth_min, depth_min + _scenario_param(params, "depth_offset"))
+    depth_min = _scenario_params(params, "depth_min")
+    depth_max = depth_min .+ _scenario_params(params, "depth_offset")
+    return (minimum(depth_min), maximum(depth_max))
 end
 
 """
@@ -126,12 +131,14 @@ use_bounds(method)::Bool = false
 
 Bounds `(lo, hi)` of the criteria of an intervention, from the rule of each criterion in
 `CRITERIA_CATALOG`. The bounds scale every criterion the same way in all decision matrices
-of a scenario, see [`solve`](@ref).
+they are used for, see [`solve`](@ref).
 
 # Arguments
 - `W` : Weights type of the intervention, e.g. `CAqCriteriaWeights`
 - `dom` : Domain
-- `params` : Parameters of one scenario, a `YAXArray` with a `factors` dimension
+- `params` : Parameters of one scenario (a `YAXArray` with a `factors` dimension) or of
+    several (also with a `scenarios` dimension). For several scenarios the bounds hold the
+    values of all of them, so they are the same for every scenario of a run.
 
 # Returns
 Criterion name => `(lo, hi)`, for every criterion of `W`.
@@ -154,6 +161,33 @@ function criteria_bounds(
     end
 
     return bounds
+end
+
+"""
+    run_criteria_bounds(dom, scens::YAXArray)
+
+Bounds of the criteria of every intervention, built once for all the scenarios `scens` of a
+run (`scenarios` x `factors`) and shared by them. Only the guided scenarios whose method
+uses bounds (see [`use_bounds`](@ref)) count.
+
+# Returns
+`nothing` if no scenario needs bounds, else a `NamedTuple` `(CAq, Fog, LvM)` of
+[`criteria_bounds`](@ref).
+"""
+function run_criteria_bounds(dom, scens::YAXArray)
+    guided = vec(collect(scens[factors = At("guided")])) .> 0
+    method_ids = vec(collect(scens[factors = At("mcda_method")]))
+    needs_bounds = [
+        g && use_bounds(mcda_methods()[Int64(m)]) for (g, m) in zip(guided, method_ids)
+    ]
+    any(needs_bounds) || return nothing
+
+    used = scens[scenarios = findall(needs_bounds)]
+    return (
+        CAq=criteria_bounds(CAqCriteriaWeights, dom, used),
+        Fog=criteria_bounds(FogCriteriaWeights, dom, used),
+        LvM=criteria_bounds(LvMCriteriaWeights, dom, used)
+    )
 end
 
 """

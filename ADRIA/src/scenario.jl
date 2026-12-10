@@ -206,6 +206,9 @@ function run_scenarios(
         Matrix(scenarios_df); scenarios=1:nrow(scenarios_df), factors=names(scenarios_df)
     )
 
+    # One set of criteria bounds for all scenarios, `nothing` if no scenario uses them
+    run_bounds = decision.run_criteria_bounds(dom, scenarios_matrix)
+
     # Pre-allocate FunctionalGroup buffers so each scenario run can reuse memory.
     # Buffer contents grow over time as size classes accumulate; reusing avoids repeated
     # large allocations. In the parallel path one buffer set is created per thread to
@@ -298,7 +301,7 @@ function run_scenarios(
                     results = [
                         _collect_scenario_results(
                             scen_args[lo + k][1], scen_args[lo + k][3], fg;
-                            sim_cache=sc, submodel_caches=submodel_caches
+                            sim_cache=sc, submodel_caches=submodel_caches, bounds=run_bounds
                         ) for k = 0:(n_c - 1)
                     ]
                     put!(ch, (scen_args[lo][2], results))
@@ -327,7 +330,8 @@ function run_scenarios(
                 @showprogress desc = run_msg dt = 4 for batch in all_batches
                     batch_results = map(
                         dfx -> _collect_scenario_results(
-                            dfx[1], dfx[3], functional_groups; submodel_caches
+                            dfx[1], dfx[3], functional_groups; submodel_caches,
+                            bounds=run_bounds
                         ),
                         batch
                     )
@@ -337,7 +341,8 @@ function run_scenarios(
                 for batch in all_batches
                     batch_results = map(
                         dfx -> _collect_scenario_results(
-                            dfx[1], dfx[3], functional_groups; submodel_caches
+                            dfx[1], dfx[3], functional_groups; submodel_caches,
+                            bounds=run_bounds
                         ),
                         batch
                     )
@@ -451,7 +456,8 @@ function run_model(
     domain::Domain,
     param_set::Union{DataFrameRow,YAXArray};
     apply_allee_effect::Bool=true,
-    submodel_caches=nothing
+    submodel_caches=nothing,
+    bounds=nothing
 )
     n_locs::Int64 = domain.coral_growth.n_locs
     n_sizes::Int64 = domain.coral_growth.n_sizes
@@ -477,7 +483,8 @@ function run_model(
 
     return run_model(
         domain, param_set, functional_groups;
-        apply_allee_effect=apply_allee_effect, submodel_caches=submodel_caches
+        apply_allee_effect=apply_allee_effect, submodel_caches=submodel_caches,
+        bounds=bounds
     )
 end
 function run_model(
@@ -486,7 +493,8 @@ function run_model(
     functional_groups::Vector{Vector{FunctionalGroup}};
     sim_cache=nothing,
     apply_allee_effect::Bool=true,
-    submodel_caches=nothing
+    submodel_caches=nothing,
+    bounds=nothing
 )::NamedTuple
     setup()
     ps = DataCube(Vector(param_set); factors=names(param_set))
@@ -496,7 +504,8 @@ function run_model(
         functional_groups;
         sim_cache=sim_cache,
         apply_allee_effect=apply_allee_effect,
-        submodel_caches=submodel_caches
+        submodel_caches=submodel_caches,
+        bounds=bounds
     )
 end
 function run_model(
@@ -505,7 +514,8 @@ function run_model(
     functional_groups::Vector{Vector{FunctionalGroup}};
     sim_cache=nothing,
     apply_allee_effect::Bool=true,
-    submodel_caches=nothing
+    submodel_caches=nothing,
+    bounds=nothing
 )::NamedTuple
     corals = to_coral_spec(param_set)
     cache = isnothing(sim_cache) ? setup_cache(domain) : sim_cache
@@ -724,15 +734,18 @@ function run_model(
         MCDA_approach = nothing
     end
 
-    # Fixed bounds of the criteria, only for methods that use them (SPOTIS)
-    MCDA_bounds = if decision.use_bounds(MCDA_approach)
+    # Fixed bounds of the criteria, only for methods that use them (SPOTIS). `run_scenarios`
+    # builds them once for all its scenarios; a single scenario builds its own.
+    MCDA_bounds = if !decision.use_bounds(MCDA_approach)
+        (CAq=nothing, Fog=nothing, LvM=nothing)
+    elseif isnothing(bounds)
         (
             CAq=decision.criteria_bounds(CAqCriteriaWeights, domain, param_set),
             Fog=decision.criteria_bounds(FogCriteriaWeights, domain, param_set),
             LvM=decision.criteria_bounds(LvMCriteriaWeights, domain, param_set)
         )
     else
-        (CAq=nothing, Fog=nothing, LvM=nothing)
+        bounds
     end
 
     # Number of time steps in environmental layers to look ahead when making decisions

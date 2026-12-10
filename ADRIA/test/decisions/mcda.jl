@@ -53,13 +53,14 @@ if get(ENV, "ADRIA_FULL_MCDA_VALIDATION", "false") == "true"
             - ** JMcDM.WASPAS.WaspasMethod,
             - ** JMcDM.WPM.WPMMethod
 
-        Current identified methods (as of 2024-03-17) are:
+        Current identified methods are:
 
         - CoCoSo
         - Mairca
         - Moora
         - PIV
         - VIKOR
+        - SPOTIS (built with the bounds of the matrix)
 
         The PSI method passes the simple test based on heat stress mentioned above, but does not
         pass the assessment applied in this test.
@@ -96,10 +97,19 @@ if get(ENV, "ADRIA_FULL_MCDA_VALIDATION", "false") == "true"
         # - Expected ranks when maximizing Criteria 3
         test_results = zeros(length(mcda_methods), 3)
 
+        # SPOTIS needs the bounds of the criteria, here those of the matrix
+        function instantiate(method)
+            return if method === JMcDM.SPOTIS.SpotisMethod
+                method(vec(minimum(dm; dims=1)), vec(maximum(dm; dims=1)))
+            else
+                method()
+            end
+        end
+
         for (i, method) in enumerate(mcda_methods)
             local res
             try
-                res = mcdm(MCDMSetting(dm, weights, min_directions), method())
+                res = mcdm(MCDMSetting(dm, weights, min_directions), instantiate(method))
             catch err
                 # @info "$(method) failed or not supported by JMcDM yet."
                 continue
@@ -120,7 +130,7 @@ if get(ENV, "ADRIA_FULL_MCDA_VALIDATION", "false") == "true"
 
             # Repeat, but switch desired direction
             try
-                res = mcdm(MCDMSetting(dm, weights, flip_directions), method())
+                res = mcdm(MCDMSetting(dm, weights, flip_directions), instantiate(method))
             catch
                 # @info "$(method) requires at least one criteria to be minimized"
                 continue
@@ -193,7 +203,8 @@ if hasmethod(
         dhw_scens = ADRIA_DOM_45.dhw_scens[:, :, Int64(scen["dhw_scenario"])]
         plan_horizon = Int64(scen["plan_horizon"])
         dhw_projection = ADRIA.decision.weighted_projection(
-            dhw_scens, 1, plan_horizon, size(dhw_scens, 1)
+            dhw_scens, 1, plan_horizon, size(dhw_scens, 1);
+            cap=ADRIA.decision.HEAT_SATURATION
         )
 
         # Connectivity
@@ -388,8 +399,37 @@ end
             depth_min = Float64(scens[1, :depth_min])
             depth_offset = Float64(scens[1, :depth_offset])
             @test bounds[:depth] == (depth_min, depth_min + depth_offset)
-            @test 0.0 < bounds[:in_connectivity][2] <= 1.0
+            @test bounds[:in_connectivity][2] > 0.0
         end
+    end
+
+    @testset "Bounds shared by the scenarios of a run" begin
+        dom = ADRIA_DOM_45
+        scens = ADRIA.sample_guided(dom, 2^2)
+        scens.mcda_method .= Float64(ADRIA.mcda_method_encoding("SPOTIS"))
+        scens.depth_min .= [2.0, 5.0, 3.0, 4.0]
+        scens.depth_offset .= [10.0, 5.0, 20.0, 1.0]
+        cube = ADRIA.DataCube(
+            Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
+        )
+
+        shared = ADRIA.decision.run_criteria_bounds(dom, cube)
+        @test shared.CAq[:depth] == (2.0, 23.0)
+        @test shared.Fog[:depth] == shared.CAq[:depth]
+        @test shared.CAq[:heat_stress] == (0.0, ADRIA.decision.HEAT_SATURATION)
+
+        # Scenarios that do not use the bounds do not count
+        scens.mcda_method[1:2] .= Float64(ADRIA.mcda_method_encoding("MOORA"))
+        cube = ADRIA.DataCube(
+            Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
+        )
+        @test ADRIA.decision.run_criteria_bounds(dom, cube).CAq[:depth] == (3.0, 23.0)
+
+        scens.mcda_method .= Float64(ADRIA.mcda_method_encoding("MOORA"))
+        cube = ADRIA.DataCube(
+            Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
+        )
+        @test isnothing(ADRIA.decision.run_criteria_bounds(dom, cube))
     end
 end
 
@@ -434,5 +474,37 @@ end
         gaps[4, 1] = 0.0
         @test ADRIA.decision.weighted_projection(steady, 1, 5, 6)[1] >
             ADRIA.decision.weighted_projection(gaps, 1, 5, 6)[1]
+    end
+end
+
+@testset "SPOTIS in guided runs" begin
+    dom = deepcopy(ADRIA_DOM_45)
+    n_locs = length(dom.loc_ids)
+    ADRIA.fix_factor!(
+        dom;
+        mcda_method=Float64(ADRIA.mcda_method_encoding("SPOTIS")),
+        iv_CAq_N_TA=500_000.0,
+        iv_CAq_N_CA=500_000.0,
+        iv_CAq_N_CNA=500_000.0,
+        iv_CAq_N_SM=500_000.0,
+        iv_CAq_N_LM=500_000.0,
+        iv_CAq_year_start=1.0,
+        iv_CAq_years=75.0,
+        iv_CAq_deployment_freq=1.0,
+        iv_CAq_strategy=Float64(ADRIA.DECISION_STRATEGY[:periodic])
+    )
+    scens = ADRIA.sample_guided(dom, 2)
+    @test all(scens.mcda_method .== ADRIA.mcda_method_encoding("SPOTIS"))
+
+    # Both calls raise an ArgumentError if a criterion falls outside its bounds
+    @testset "rank_locations selects locations" begin
+        ranks = ADRIA.decision.rank_locations(dom, 100, scens)
+        @test size(ranks, 1) == n_locs
+        @test any(ranks.data .> 0)
+    end
+
+    @testset "run_scenarios completes and selects locations" begin
+        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(dom, scens, "45"))
+        @test any(collect(rs.ranks[intervention = At(:caq)]) .> 0)
     end
 end

@@ -217,7 +217,8 @@ Determine in/out degree centralities for all nodes.
 
 # Returns
 NamedTuple:
-- `in_conn` : Locations ranked by incoming connectivity
+- `in_conn` : Incoming connectivity of each location, the number of non-zero links into it
+    divided by the number of other locations
 - `out_conn` : Outgoing connectivity of each location, scaled so that the maximum is 1
 - `network` : Generated graph network
 """
@@ -267,8 +268,9 @@ Determine in/out degree centralities for all nodes.
 
 # Returns
 NamedTuple:
-- `in_conn` : Locations ranked by incoming connectivity
-- `out_conn` : Locations ranked by outgoing connectivity
+- `in_conn` : Incoming connectivity of each location, the number of non-zero links into it
+    divided by the number of other locations
+- `out_conn` : Outgoing connectivity of each location, scaled so that the maximum is 1
 - `network` : Generated graph network
 """
 function connectivity_strength(

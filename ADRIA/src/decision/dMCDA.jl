@@ -13,7 +13,7 @@ function decision_matrix() end
 
 List of MCDA methods found to be suitable for use with ADRIA.
 
-See "Validate included MCDA methods" testset in `test/mcda.jl` for details.
+See "Validate included MCDA methods" testset in `test/decisions/mcda.jl` for details.
 """
 function mcda_methods()
     return [
