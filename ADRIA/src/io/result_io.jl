@@ -731,7 +731,7 @@ function setup_result_store!(domain::Domain, scen_spec::DataFrame, batch_size::I
             n_groups,
             domain.coral_growth.n_sizes,
             batch_size;
-            sub_specs=_submodel_log_specs(domain, scen_spec)
+            sub_specs=_submodel_log_specs(domain)
         )...
     ]
 

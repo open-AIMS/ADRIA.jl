@@ -166,6 +166,36 @@ function _warn_slow_precompile(label::AbstractString, secs::Real, budget::Real)
     return nothing
 end
 
+"""
+Submodel attached in the precompile workload, so that the run loop is compiled with a
+submodel stepped, logged and stored. It declares one parameter and one log, and leaves
+cover unchanged.
+"""
+struct _PrecompileSubmodel <: ADRIAinterfaces.Submodel end
+
+ADRIAinterfaces.submodel_name(::_PrecompileSubmodel)::Symbol = :precompile_mock
+ADRIAinterfaces.phases(::_PrecompileSubmodel)::Tuple = (ADRIAinterfaces.AfterDisturbances(),)
+function ADRIAinterfaces.parameters(::_PrecompileSubmodel)::Vector{ADRIAinterfaces.ParamSpec}
+    return [ADRIAinterfaces.ParamSpec(:precompile_mock_p, 1.0, (0.0, 2.0))]
+end
+function ADRIAinterfaces.log_specs(
+    ::_PrecompileSubmodel, ctx::ADRIAinterfaces.SubmodelContext
+)::Vector{ADRIAinterfaces.LogSpec}
+    return [ADRIAinterfaces.LogSpec(:calls, [:timesteps], [ctx.tf])]
+end
+function ADRIAinterfaces.step!(
+    ::_PrecompileSubmodel, ::ADRIAinterfaces.AfterDisturbances, state, ::ADRIAinterfaces.SubmodelContext,
+    ::ADRIAinterfaces.CoralStepView, tstep::Int, year::Int
+)::Nothing
+    return nothing
+end
+function ADRIAinterfaces.record!(
+    ::_PrecompileSubmodel, bufs::NamedTuple, state, tstep::Int
+)::Nothing
+    bufs.calls[tstep] = tstep
+    return nothing
+end
+
 @compile_workload begin
     _wl_t0 = time()
     # DataCube / ZeroDataCube constructors — covers Dim{:timesteps/:scenarios/:locations} triples
@@ -296,6 +326,7 @@ end
                             setup()
                             withenv("ADRIA_OUTPUT_DIR" => _out) do
                                 _dom = load_domain(_dpkg, "45")
+                                attach!(_dom, _PrecompileSubmodel())
                                 _scens = ADRIA.sample(_dom, 4)
                                 run_scenarios(_dom, _scens, "45"; show_progress=false)
                             end
