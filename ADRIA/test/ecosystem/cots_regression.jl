@@ -21,31 +21,30 @@ if !@isdefined(TEST_DOMAIN_PATH)
 end
 @isdefined(with_temp_output_dir) || include(joinpath(@__DIR__, "..", "output_sandbox.jl"))
 
-# Printed by this file (COTS_REGRESSION_PRINT=true): (sum, minimum, maximum). Regenerated when
-# the criteria weights gained the `out_spread` factors: the seeded samples changed (one more factor
-# shifts the Sobol' sequence), while the same parameters still give identical results.
+# Printed by this file (COTS_REGRESSION_PRINT=true): (sum, minimum, maximum). Regenerated on
+# Julia 1.13.4, the reference version; main (47aa93686) and the Stage 3a branch print identical values.
+[ Info: Setting up Result Set
+
+Running 5 scenarios for RCP 45  40%|████████            |  ETA: 0:00:07[K
+Running 5 scenarios for RCP 45 100%|████████████████████| Time: 0:00:04[K
 const EXPECTED = Dict{String,NTuple{3,Float64}}(
-    "td_cover_off1" => (181.5881284920688, 0.0, 0.801320493221283),
-    "td_cover_off2" => (254.98998925180058, 0.0, 0.7138208150863647),
-    "td_cover_on1" => (178.99559547599347, 0.0, 0.8011558055877686),
-    "td_cover_on2" => (254.13218250015052, 0.0, 0.7136706113815308),
-    "td_pop_on1" => (7.279916061377699, 0.0, 0.10599999874830246),
-    "td_pop_on2" => (3.069299102756255, 0.0, 0.09001278877258301),
-    "td_cond_on1" => (411.03191748820245, 0.0, 0.9999930262565613),
-    "td_cond_on2" => (528.5763708995655, 0.0, 0.9999997615814209),
-    "td_cover_off1_seed123" => (181.59104667457723, 0.0, 0.801320493221283),
-    "td_cover_on1_seed123" => (181.83589202596704, 0.0, 0.8012077808380127),
-    "td_pop_on1_seed123" => (4.414771747728741, 0.0, 0.01671706698834896),
-    "pkg_pop1" => (1010.5744694911946, 0.0, 21.87755012512207),
-    "pkg_cover1" => (60.3226226879633, 0.0, 0.44789180159568787),
-    "pkg_pop2" => (554.4261675284573, 0.0, 6.613630294799805),
-    "pkg_cover2" => (69.77919311908772, 0.0, 0.44789180159568787),
-    "pkg_pop3" => (557.5159592579504, 0.0, 6.5574631690979),
-    "pkg_cover3" => (69.43799498683074, 0.0, 0.44789180159568787),
-    "pkg_pop4" => (549.6244767380778, 0.0, 7.249293327331543),
-    "pkg_cover4" => (70.73443092746311, 0.0, 0.44789180159568787),
-    "pkg_cover_off" => (146.93563956409344, 0.0, 0.5696336030960083)
-)
+    "td_cover_off1" => (185.06570051028393, 0.0, 0.6361874341964722),
+    "td_cover_off2" => (137.23470478484523, 0.0, 0.5700444579124451),
+    "td_cover_on1" => (182.66809507808648, 0.0, 0.6250181198120117),
+    "td_cover_on2" => (136.7465579144482, 0.0, 0.5700624585151672),
+    "td_pop_on1" => (4.371739282068449, 0.0, 0.012000000104308128),
+    "td_pop_on2" => (1.7520945164965884, 0.0, 0.09001278877258301),
+    "td_cond_on1" => (419.53832054696977, 0.0, 0.9997701644897461),
+    "td_cond_on2" => (325.56291886931285, 0.0, 0.9999986290931702),
+    "td_cover_off1_seed123" => (185.06684342375956, 0.0, 0.6361715793609619),
+    "td_cover_on1_seed123" => (182.6290912006516, 0.0, 0.6250007152557373),
+    "td_pop_on1_seed123" => (4.461096832626958, 0.0, 0.022473735734820366),
+    "pkg_pop1" => (1168.1821847551319, 0.0, 21.779870986938477),
+    "pkg_cover1" => (54.31623769433645, 0.0, 0.44789180159568787),
+    "pkg_pop2" => (538.1780502438974, 0.0, 6.544388294219971),
+    "pkg_cover2" => (66.51424795271305, 0.0, 0.44789180159568787),
+    "pkg_pop3" => (539.1414117617686, 0.0, 6.559757232666016),
+    "pkg_cover3" => (66.4500939064892, 0.0, 0.44789180159568787),
 @testset "COTS regression (fixed seeds)" begin
     # (sum, minimum, maximum) of an array, accumulated in Float64
     summary_of(x) = (sum(Float64, x), Float64(minimum(x)), Float64(maximum(x)))

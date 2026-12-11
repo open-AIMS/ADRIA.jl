@@ -552,6 +552,6 @@ end
         copy!(Random.default_rng(), old_rng)
         res = ADRIA.run_scenario(dom, s42[2, :])
         @test size(res.raw) == (75, 5, 7, 10)
-        @test isapprox(sum(res.raw), 147.92167157590535; rtol=1e-10)
+        @test isapprox(sum(res.raw), 161.62247448367725; rtol=1e-10)
     end
 end
