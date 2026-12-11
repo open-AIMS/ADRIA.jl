@@ -543,7 +543,7 @@ function run_model(
     n_groups::Int64 = domain.coral_growth.n_groups
     n_sizes::Int64 = domain.coral_growth.n_sizes
 
-    # Submodels of the run: COTS and those attached to the domain. Called directly (not
+    # Submodels of the run: those attached to the domain. Called directly (not
     # through `run_scenarios`), validate and prepare in-line, like `sim_cache`.
     if isnothing(submodel_caches)
         scen_row = DataFrame(permutedims(Vector(param_set.data)), factor_names)

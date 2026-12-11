@@ -163,7 +163,7 @@ function ADRIAinterfaces.init_state(
 )::CotsState
     isnothing(ctx.cache) &&
         error(
-            "COTS cache not prepared: no scenario given to `_prepare_submodels` had COTS on"
+            "COTS cache not prepared: `_prepare_submodels` was not called for the domain"
         )
     inputs = ctx.inputs
     separated::Bool = params.cots_separated_recruitment == 1

@@ -31,10 +31,9 @@ attached_submodels(domain::Domain)::Vector{AttachedSubmodel} = domain.spec_store
 
 """
 Names a submodel may not have: its name is the group its logs are stored and loaded under
-(`rs.logs.<name>`). `core` is kept for the core logs; `cots` is the group of the logs
-of the COTS submodel (`CotsSubmodel`).
+(`rs.logs.<name>`). `core` is kept for the core logs.
 """
-const RESERVED_SUBMODEL_NAMES = (:core, :cots)
+const RESERVED_SUBMODEL_NAMES = (:core,)
 
 """
     _reserved_submodel_names()::Tuple
@@ -49,7 +48,7 @@ _reserved_submodel_names()::Tuple = (RESERVED_SUBMODEL_NAMES..., Symbol.(CORE_LO
 
 Name of `model` (`ADRIAinterfaces.submodel_name`), which names the group of its logs in the
 result set. Throws an `ArgumentError` if the name is not a `Symbol`, is not a valid Julia
-identifier, is reserved (`core`, `cots` or the name of a core log, see
+identifier, is reserved (`core` or the name of a core log, see
 [`_reserved_submodel_names`](@ref)) or is already used by a submodel attached to `domain`.
 Two instances of one model type share a name unless the type defines `submodel_name` per
 instance, so such instances cannot be attached together otherwise.

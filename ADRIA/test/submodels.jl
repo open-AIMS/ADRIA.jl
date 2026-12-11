@@ -167,9 +167,9 @@ end
     dom = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
     scens = ADRIA.sample(dom, 4)
     row = scens[2, :]
-    # Scenarios for domains with ShrinkMock attached: its parameter `mock_on` is a column
-    scens_m = DataFrames.hcat(scens, DataFrames.DataFrame(; mock_on=ones(size(scens, 1))))
-    row_m = scens_m[2, :]
+    # ShrinkMock declares no parameters, so the scenarios need no extra columns for it
+    scens_m = scens
+    row_m = row
     tf = length(dom.env_layer_md.timeframe)
 
     @testset "no submodels attached by default" begin
@@ -235,7 +235,6 @@ end
         @test length(ADRIA.attached_submodels(d2)) == 2
         @test_throws "already attached" ADRIA.attach!(d2, NamedMock(:one))
         @test_throws "reserved" ADRIA.attach!(d2, NamedMock(:core))
-        @test_throws "reserved" ADRIA.attach!(d2, NamedMock(:cots))
         @test_throws "reserved" ADRIA.attach!(d2, NamedMock(:coral_cover_log))
         @test_throws "must return a Symbol" ADRIA.attach!(d2, StringNamedMock())
         @test_throws ArgumentError ADRIA.attach!(d2, NamedMock(Symbol("a b")))
@@ -406,7 +405,7 @@ end
         ADRIA.attach!(d2, ShrinkMock(0.1))
         rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d2, scens_m[1:2, :], "45"))
         @test keys(rs.logs) == (:shrink_mock,)
-        @test keys(rs.logs.shrink_mock) == (:mock_cover, :mock_calls)
+        @test Set(keys(rs.logs.shrink_mock)) == Set((:mock_cover, :mock_calls))
 
         # No logs without an attached submodel
         rs0 = with_temp_output_dir(() -> ADRIA.run_scenarios(dom, scens[1:2, :], "45"))
@@ -567,7 +566,6 @@ end
         # Reactive strategies use run_model locals (cover losses etc.) next to the hook
         # phase; a name clash there broke attached runs once
         sc = ADRIA.sample_guided(dom, 4)
-        sc.mock_on .= 1.0
         for f in ("iv_CAq_strategy", "iv_Fog_strategy", "iv_LvM_strategy")
             sc[!, f] .= 2.0
         end
