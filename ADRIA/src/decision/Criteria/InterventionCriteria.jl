@@ -9,9 +9,6 @@ const CAq_CRITERIA = (
     Criterion(:cluster_diversity; val=0.7),
     Criterion(:geographical_isolation; val=0.8),
     Criterion(:geographical_spread; val=0.0)
-    # Disabled as they are currently unnecessary:
-    # Criterion(:priority; val=1.0),
-    # Criterion(:zone; val=0.0)
 )
 
 _define_criteria_weights!(@__MODULE__, :CAq, "Coral Aquaculture", CAq_CRITERIA)
@@ -27,9 +24,6 @@ const Fog_CRITERIA = (
     Criterion(:cluster_diversity; val=0.5),
     Criterion(:geographical_isolation; val=0.5),
     Criterion(:geographical_spread; val=0.0)
-    # Disabled as they are currently unnecessary:
-    # Criterion(:priority; val=0.0),
-    # Criterion(:zone; val=0.0)
 )
 
 _define_criteria_weights!(@__MODULE__, :Fog, "Fogging", Fog_CRITERIA)

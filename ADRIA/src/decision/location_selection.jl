@@ -102,7 +102,6 @@ function rank_locations(
         area_weighted_conn, sum_cover, conn_cache
     )
     out_spread_scores = location_out_spread(dom)
-    # strong_pred = strongest_source(g, network)
 
     scens = DataCube(
         Matrix(scenarios);
@@ -183,9 +182,6 @@ function rank_locations(
                 heat_stress=dhw_projection[valid_CAq_locs],
                 coral_cover=sum_cover[valid_CAq_locs]
             )
-
-            # Ensure what to do with this because it is usually empty
-            # CAq_zone = strong_pred[valid_locs]
 
             selected_CAq_ranks = select_locations(
                 CAq_pref,
