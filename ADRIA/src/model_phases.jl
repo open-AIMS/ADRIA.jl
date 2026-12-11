@@ -321,7 +321,8 @@ end
         C_cover_t::AbstractArray{<:Real,3},
         plan_horizon::Int64,
         tf::Int64,
-        tstep::Int64
+        tstep::Int64,
+        heat_stress_cap::Float64
     )::Tuple{Vector{Float64},Vector{Float64}}
 
 Guided scenarios only. Update, in place, the projected DHW (with the shaded DHW of this
@@ -341,6 +342,7 @@ step), and the current location cover used by the location selection.
 - `plan_horizon` : Number of timesteps to look ahead when projecting the DHW.
 - `tf` : Last timestep of the simulation, which cuts the projection window.
 - `tstep` : Current timestep.
+- `heat_stress_cap` : Cap of the DHW before the projection, `SimConstants.criteria_input_caps[:heat_stress]`.
 
 # Returns
 The in and out connectivity strengths of the locations, for the decision matrices.
@@ -357,13 +359,14 @@ function _update_guided_state!(
     C_cover_t::AbstractArray{<:Real,3},
     plan_horizon::Int64,
     tf::Int64,
-    tstep::Int64
+    tstep::Int64,
+    heat_stress_cap::Float64
 )::Tuple{Vector{Float64},Vector{Float64}}
     # Use modified projected DHW (may have been affected by shading)
     dhw_p .= dhw_scen
     dhw_p[tstep, :] .= dhw_t
     dhw_projection .= weighted_projection(
-        dhw_p, tstep, plan_horizon, tf; cap=decision.CRITERIA_INPUT_CAPS.heat_stress
+        dhw_p, tstep, plan_horizon, tf; cap=heat_stress_cap
     )
 
     # Determine connectivity strength weighting by area.

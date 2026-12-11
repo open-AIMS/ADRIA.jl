@@ -407,6 +407,7 @@ function setup_guided_intervention(
     decision_mat = decision_matrix(
         domain.loc_ids[valid_locs_mask],
         pref.names;
+        value_caps=domain.sim_constants.criteria_value_caps,
         depth=domain.loc_data.depth_med[valid_locs_mask],
         out_spread=location_out_spread(domain)[valid_locs_mask],
         cluster_diversity=diversity_scores[valid_locs_mask],
