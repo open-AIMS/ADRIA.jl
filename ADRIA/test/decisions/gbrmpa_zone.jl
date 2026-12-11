@@ -11,22 +11,53 @@ end
 
 @testset "GBRMPA zone criterion" begin
     zones = Union{Missing,String}[
-        "Green Zone", "Pink Zone", "NA", "", missing, "Green Zone"
+        "Marine National Park Zone",
+        "Preservation Zone",
+        "NA",
+        "",
+        missing,
+        "Marine National Park Zone"
     ]
 
     @testset "Default scores" begin
-        # Every named zone scores 1, reefs without a zone (NA, empty, missing) score 0
-        @test gbrmpa_zone_scores(zones, Dict{String,Float64}()) ==
+        # Every zone scores 1, reefs without a zone (NA, empty, missing) score 0
+        @test ADRIA.DEFAULT_ZONE_SCORES[:no_zone] == 0.0
+        @test all(
+            v == 1.0 for (k, v) in ADRIA.DEFAULT_ZONE_SCORES if k != :no_zone
+        )
+        @test Set(keys(ADRIA.DEFAULT_ZONE_SCORES)) ==
+            Set([values(ADRIA.GBRMPA_ZONE_KEYS)..., :no_zone])
+        @test ADRIA.SimConstants().zone_scores == ADRIA.DEFAULT_ZONE_SCORES
+
+        # Instances do not share the scores
+        @test ADRIA.SimConstants().zone_scores !== ADRIA.SimConstants().zone_scores
+
+        @test gbrmpa_zone_scores(zones, ADRIA.DEFAULT_ZONE_SCORES) ==
             [1.0, 1.0, 0.0, 0.0, 0.0, 1.0]
     end
 
+    @testset "Zone keys" begin
+        @test ADRIA.GBRMPA_ZONE_KEYS["Habitat Protection Zone"] ==
+            :dark_blue_habitat_protection
+        @test ADRIA.GBRMPA_ZONE_KEYS["General Use Zone"] == :light_blue_general_use
+    end
+
     @testset "Graded scores" begin
-        scores = Dict("Green Zone" => 1.0, "Pink Zone" => 0.4, "NA" => 0.2)
+        scores = Dict(
+            :green_marine_national_park => 1.0, :pink_preservation => 0.4, :no_zone => 0.2
+        )
         @test gbrmpa_zone_scores(zones, scores) == [1.0, 0.4, 0.2, 0.2, 0.2, 1.0]
 
         # Zones that are not listed score 0, reefs without a zone included
-        @test gbrmpa_zone_scores(zones, Dict("Green Zone" => 0.7)) ==
+        @test gbrmpa_zone_scores(zones, Dict(:green_marine_national_park => 0.7)) ==
             [0.7, 0.0, 0.0, 0.0, 0.0, 0.7]
+    end
+
+    @testset "Unrecognised zone" begin
+        result = @test_logs (:warn, r"Mystery Zone") gbrmpa_zone_scores(
+            ["Mystery Zone", "Preservation Zone"], ADRIA.DEFAULT_ZONE_SCORES
+        )
+        @test result == [0.0, 1.0]
     end
 
     @testset "Set zone scores" begin
@@ -36,28 +67,39 @@ end
         # Domains without the column ignore the scores, with a warning
         @test !hasproperty(dom.loc_data, :GBRMPA_zones)
         @test_logs (:warn, r"no `GBRMPA_zones`") ADRIA.set_zone_scores!(
-            dom, Dict("Green Zone" => 1.0)
+            dom, Dict(:green_marine_national_park => 0.5)
         )
-        @test isempty(dom.sim_constants.zone_scores)
+        @test dom.sim_constants.zone_scores == ADRIA.DEFAULT_ZONE_SCORES
 
-        dom.loc_data.GBRMPA_zones = [i % 2 == 0 ? "Green Zone" : "NA" for i in 1:n_locs]
+        dom.loc_data.GBRMPA_zones = [
+            i % 2 == 0 ? "Marine National Park Zone" : "NA" for i in 1:n_locs
+        ]
 
-        ADRIA.set_zone_scores!(dom, Dict("Green Zone" => 0.7, "NA" => 0.1))
-        @test dom.sim_constants.zone_scores == Dict("Green Zone" => 0.7, "NA" => 0.1)
-
-        # Scores outside [0, 1] are rejected and leave the scores untouched
-        @test_throws ArgumentError ADRIA.set_zone_scores!(dom, Dict("Green Zone" => 1.2))
-        @test_throws ArgumentError ADRIA.set_zone_scores!(dom, Dict("Green Zone" => -0.1))
-        @test dom.sim_constants.zone_scores == Dict("Green Zone" => 0.7, "NA" => 0.1)
-
-        # Zones that are not in the domain are reported
-        @test_logs (:warn, r"Pink Zone") ADRIA.set_zone_scores!(
-            dom, Dict("Pink Zone" => 0.5)
+        # Only the listed zones change
+        ADRIA.set_zone_scores!(
+            dom, Dict(:green_marine_national_park => 0.7, :no_zone => 0.1)
         )
+        expected = copy(ADRIA.DEFAULT_ZONE_SCORES)
+        expected[:green_marine_national_park] = 0.7
+        expected[:no_zone] = 0.1
+        @test dom.sim_constants.zone_scores == expected
 
-        # An empty dictionary restores the default
-        ADRIA.set_zone_scores!(dom, Dict{String,Float64}())
-        @test isempty(dom.sim_constants.zone_scores)
+        # The defaults are not modified by a domain
+        @test ADRIA.DEFAULT_ZONE_SCORES[:green_marine_national_park] == 1.0
+
+        # Scores outside [0, 1] and unknown keys are rejected and leave the scores untouched
+        @test_throws ArgumentError ADRIA.set_zone_scores!(
+            dom, Dict(:green_marine_national_park => 1.2)
+        )
+        @test_throws ArgumentError ADRIA.set_zone_scores!(
+            dom, Dict(:green_marine_national_park => -0.1)
+        )
+        @test_throws ArgumentError ADRIA.set_zone_scores!(dom, Dict(:green_zone => 0.5))
+        @test dom.sim_constants.zone_scores == expected
+
+        # Passing the defaults restores them
+        ADRIA.set_zone_scores!(dom, ADRIA.DEFAULT_ZONE_SCORES)
+        @test dom.sim_constants.zone_scores == ADRIA.DEFAULT_ZONE_SCORES
     end
 
     @testset "Criterion is defined for every intervention" begin
@@ -74,8 +116,11 @@ end
 
         # First half of the reefs in a high scoring zone, second half in a low scoring one
         high_scoring = dom.loc_ids[1:(n_locs ÷ 2)]
-        reef_zones = [i <= n_locs ÷ 2 ? "Green Zone" : "Yellow Zone" for i in 1:n_locs]
-        scores = Dict("Green Zone" => 1.0, "Yellow Zone" => 0.2)
+        reef_zones = [
+            i <= n_locs ÷ 2 ? "Marine National Park Zone" : "Conservation Park Zone" for
+            i in 1:n_locs
+        ]
+        scores = Dict(:green_marine_national_park => 1.0, :yellow_conservation_park => 0.2)
 
         # Make the zone the only criterion that matters
         ADRIA.fix_factor!(dom; iv_CAq_gbrmpa_zone=1.0)
@@ -108,6 +153,6 @@ end
             @test occursin("  $(name)", out)
         end
         @test occursin("zone_scores", out)
-        @test occursin("Pink", out)  # a value is printed, not only the names
+        @test occursin("pink_preservation", out)  # a value is printed, not only the names
     end
 end

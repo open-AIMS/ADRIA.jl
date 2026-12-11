@@ -494,42 +494,56 @@ function set_Shd_target_locations!(domain::Domain, location_ids::Vector{String})
 end
 
 """
-    set_zone_scores!(
-        domain::Domain, zone_scores::AbstractDict{<:AbstractString,<:Real}
-    )::Nothing
+    set_zone_scores!(domain::Domain, zone_scores::AbstractDict{Symbol,<:Real})::Nothing
 
-Set the score of each GBRMPA zone, used by the `gbrmpa_zone` criterion. The scores are
-stored in `domain.sim_constants.zone_scores`, so they are saved with the results of a run.
+Set the score of GBRMPA zones, used by the `gbrmpa_zone` criterion. The scores are stored in
+`domain.sim_constants.zone_scores`, so they are saved with the results of a run.
 
-Zones that are not in `zone_scores` score 0. Use `"NA"` for reefs without a zone. An empty
-dictionary restores the default: every named zone scores 1.0 and reefs without a zone 0.0.
-If the domain has no `GBRMPA_zones` column in `loc_data`, a warning is issued and nothing
-is set.
+By default every zone scores 1.0 and reefs without a zone (`:no_zone`) score 0.0
+(`ADRIA.DEFAULT_ZONE_SCORES`). Only the zones in `zone_scores` change, the others keep their
+score. To restore the defaults, pass `ADRIA.DEFAULT_ZONE_SCORES`. If the domain has no
+`GBRMPA_zones` column in `loc_data`, a warning is issued and nothing is set.
+
+The valid keys are the values of `ADRIA.GBRMPA_ZONE_KEYS`, which name the colour and the
+zone of the GBRMPA zoning plan, and `:no_zone`:
+`:dark_blue_habitat_protection`, `:light_blue_general_use`, `:green_marine_national_park`,
+`:pink_preservation`, `:yellow_conservation_park`, `:olive_green_buffer`,
+`:orange_scientific_research`, `:orange_scientific_research_closed` and `:no_zone`.
 
 # Arguments
 - `domain` : Domain to modify
-- `zone_scores` : Zone name => score in [0, 1]
+- `zone_scores` : Zone key => score in [0, 1]
 
 # Throws
-`ArgumentError` if a score is outside [0, 1].
+`ArgumentError` if a key is not a zone key or a score is outside [0, 1].
 
 # Example
 ```julia
 dom = ADRIA.load_domain("path/to/domain")
 ADRIA.set_zone_scores!(
-    dom, Dict("Marine National Park Zone" => 1.0, "Habitat Protection Zone" => 0.6)
+    dom, Dict(:green_marine_national_park => 1.0, :dark_blue_habitat_protection => 0.6)
 )
 ```
 """
 function set_zone_scores!(
-    domain::Domain, zone_scores::AbstractDict{<:AbstractString,<:Real}
+    domain::Domain, zone_scores::AbstractDict{Symbol,<:Real}
 )::Nothing
     if !hasproperty(domain.loc_data, :GBRMPA_zones)
         @warn "Domain has no `GBRMPA_zones` column in `loc_data`, zone scores are ignored"
         return nothing
     end
 
-    out_of_range = sort(string.([k for (k, v) in zone_scores if !(0.0 <= v <= 1.0)]))
+    invalid_keys = sort(setdiff(collect(keys(zone_scores)), keys(DEFAULT_ZONE_SCORES)))
+    if !isempty(invalid_keys)
+        throw(
+            ArgumentError(
+                "Unknown zone keys: $(join(invalid_keys, ", ")). Valid keys: " *
+                join(sort(collect(keys(DEFAULT_ZONE_SCORES))), ", ")
+            )
+        )
+    end
+
+    out_of_range = sort([k for (k, v) in zone_scores if !(0.0 <= v <= 1.0)])
     if !isempty(out_of_range)
         throw(
             ArgumentError(
@@ -539,14 +553,9 @@ function set_zone_scores!(
         )
     end
 
-    known = Set(string.(skipmissing(domain.loc_data.GBRMPA_zones)))
-    unknown = sort(collect(setdiff(Set(string.(keys(zone_scores))), known)))
-    if !isempty(unknown)
-        @warn "Zones not found in `GBRMPA_zones`: $(join(unknown, ", "))"
-    end
-
-    domain.sim_constants.zone_scores = Dict{String,Float64}(
-        string(k) => Float64(v) for (k, v) in zone_scores
+    merge!(
+        domain.sim_constants.zone_scores,
+        Dict{Symbol,Float64}(k => Float64(v) for (k, v) in zone_scores)
     )
 
     return nothing

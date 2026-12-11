@@ -1,4 +1,32 @@
 """
+Key of each GBRMPA zone in `SimConstants.zone_scores`: the value of `loc_data.GBRMPA_zones`
+=> a key made of the zone colour and the zone name.
+"""
+const GBRMPA_ZONE_KEYS = Dict{String,Symbol}(
+    "Habitat Protection Zone" => :dark_blue_habitat_protection,
+    "General Use Zone" => :light_blue_general_use,
+    "Marine National Park Zone" => :green_marine_national_park,
+    "Preservation Zone" => :pink_preservation,
+    "Conservation Park Zone" => :yellow_conservation_park,
+    "Buffer Zone" => :olive_green_buffer,
+    "Scientific Research Zone" => :orange_scientific_research,
+    "Scientific Research Zone (closed to public access)" =>
+        :orange_scientific_research_closed
+)
+
+"""
+Key of reefs without a GBRMPA zone (`missing`, `"NA"` or `""` in `loc_data.GBRMPA_zones`).
+"""
+const NO_ZONE_KEY = :no_zone
+
+"""
+Default score of each GBRMPA zone: 1.0 for every zone and 0.0 for reefs without one.
+"""
+const DEFAULT_ZONE_SCORES = Dict{Symbol,Float64}(
+    [key => 1.0 for key in values(GBRMPA_ZONE_KEYS)]..., NO_ZONE_KEY => 0.0
+)
+
+"""
     SimConstants
 
 Struct of simulation constants for ADRIA
@@ -31,19 +59,9 @@ Struct of simulation constants for ADRIA
    https://doi.org/10.1002/ecm.1494
 """
 Base.@kwdef mutable struct SimConstants
-    priority_sites::Vector{Int64} = Int64[]  # sites to prioritize for coral aquaculture or shading
-
-    # Zones to prioritize for coral aquaculture or shading, in order of preference
-    # https://github.com/open-AIMS/ADRIA.jl/issues/231#issuecomment-1340138255
-    # https://www2.gbrmpa.gov.au/access/zoning/interpreting-zones
-    priority_zones::Vector{String} = String[
-        "Pink", "Green", "Yellow", "DarkBlue", "LightBlue"
-    ]
-
-    # Score of each GBRMPA zone (zone name => score in [0, 1]) for the `gbrmpa_zone`
-    # criterion, see `set_zone_scores!`. Empty: every named zone scores 1.0 and reefs
-    # without a zone score 0.0.
-    zone_scores::Dict{String,Float64} = Dict{String,Float64}()
+    # Score of each GBRMPA zone (zone key => score in [0, 1]) for the `gbrmpa_zone`
+    # criterion, see `GBRMPA_ZONE_KEYS` and `set_zone_scores!`
+    zone_scores::Dict{Symbol,Float64} = copy(DEFAULT_ZONE_SCORES)
 
     ## Environmental parameters
     # # Bleaching stress and coral fecundity parameters
@@ -74,7 +92,15 @@ function Base.show(io::IO, ::MIME"text/plain", sc::SimConstants)
     field_names = fieldnames(SimConstants)
     width = maximum(length ∘ string, field_names)
     for name in field_names
-        println(io, "  ", rpad(string(name), width), " = ", repr(getfield(sc, name)))
+        value = getfield(sc, name)
+        if value isa AbstractDict
+            println(io, "  ", name, ":")
+            for key in sort(collect(keys(value)))
+                println(io, "    ", key, " = ", repr(value[key]))
+            end
+        else
+            println(io, "  ", rpad(string(name), width), " = ", repr(value))
+        end
     end
 
     return nothing

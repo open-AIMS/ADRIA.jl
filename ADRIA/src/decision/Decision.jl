@@ -9,10 +9,12 @@ using ADRIA:
     Domain,
     EcoModel,
     farthest_point_ordering,
+    GBRMPA_ZONE_KEYS,
     n_locations,
     loc_area,
     loc_k_area,
     location_out_spread,
+    NO_ZONE_KEY,
     timesteps
 
 using ADRIA:

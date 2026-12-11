@@ -550,32 +550,49 @@ Labels of `GBRMPA_zones` that mean a reef has no zone (besides `missing`).
 const NO_ZONE_LABELS = ("NA", "")
 
 """
-    gbrmpa_zone_scores(zones::AbstractVector, zone_scores::AbstractDict)::Vector{Float64}
+    gbrmpa_zone_scores(
+        zones::AbstractVector, zone_scores::AbstractDict{Symbol,<:Real}
+    )::Vector{Float64}
 
 Score of each reef from its GBRMPA zone, for the `gbrmpa_zone` criterion.
 
-A reef without a zone (`missing`, `"NA"` or `""`) is looked up as `"NA"`. Zones not in
-`zone_scores` score 0. If `zone_scores` is empty, every named zone scores 1 and reefs
-without a zone 0.
+A reef without a zone (`missing`, `"NA"` or `""`) takes the score of `$(NO_ZONE_KEY)`. A
+zone that is not in `GBRMPA_ZONE_KEYS` scores 0, with a warning (once).
 
 # Arguments
 - `zones` : GBRMPA zone of each reef
-- `zone_scores` : Zone name => score in [0, 1], see `ADRIA.set_zone_scores!`
+- `zone_scores` : Zone key => score in [0, 1], see `ADRIA.GBRMPA_ZONE_KEYS` and
+    `ADRIA.set_zone_scores!`
 
 # Returns
 Scores in [0, 1].
 """
 function gbrmpa_zone_scores(
-    zones::AbstractVector, zone_scores::AbstractDict
+    zones::AbstractVector, zone_scores::AbstractDict{Symbol,<:Real}
 )::Vector{Float64}
-    has_no_zone(zone) = ismissing(zone) || zone in NO_ZONE_LABELS
-    if isempty(zone_scores)
-        return Float64[has_no_zone(zone) ? 0.0 : 1.0 for zone in zones]
+    unrecognised = Set{String}()
+    scores = Vector{Float64}(undef, length(zones))
+    for (i, zone) in enumerate(zones)
+        if ismissing(zone) || zone in NO_ZONE_LABELS
+            key = NO_ZONE_KEY
+        else
+            key = get(GBRMPA_ZONE_KEYS, string(zone), nothing)
+            if isnothing(key)
+                push!(unrecognised, string(zone))
+                scores[i] = 0.0
+                continue
+            end
+        end
+
+        scores[i] = get(zone_scores, key, 0.0)
     end
 
-    return Float64[
-        get(zone_scores, has_no_zone(zone) ? "NA" : string(zone), 0.0) for zone in zones
-    ]
+    if !isempty(unrecognised)
+        @warn "GBRMPA zones without a key in `ADRIA.GBRMPA_ZONE_KEYS` score 0: \
+            $(join(sort(collect(unrecognised)), ", "))" maxlog = 1
+    end
+
+    return scores
 end
 
 # """
