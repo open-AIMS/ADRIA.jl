@@ -23,10 +23,6 @@ end
 
 # Printed by this file (COTS_REGRESSION_PRINT=true): (sum, minimum, maximum). Regenerated on
 # Julia 1.13.4, the reference version; main (47aa93686) and the Stage 3a branch print identical values.
-[ Info: Setting up Result Set
-
-Running 5 scenarios for RCP 45  40%|████████            |  ETA: 0:00:07[K
-Running 5 scenarios for RCP 45 100%|████████████████████| Time: 0:00:04[K
 const EXPECTED = Dict{String,NTuple{3,Float64}}(
     "td_cover_off1" => (185.06570051028393, 0.0, 0.6361874341964722),
     "td_cover_off2" => (137.23470478484523, 0.0, 0.5700444579124451),
@@ -45,6 +41,10 @@ const EXPECTED = Dict{String,NTuple{3,Float64}}(
     "pkg_cover2" => (66.51424795271305, 0.0, 0.44789180159568787),
     "pkg_pop3" => (539.1414117617686, 0.0, 6.559757232666016),
     "pkg_cover3" => (66.4500939064892, 0.0, 0.44789180159568787),
+    "pkg_pop4" => (539.7067135808627, 0.0, 7.235876560211182),
+    "pkg_cover4" => (66.44270263962972, 0.0, 0.44789180159568787),
+    "pkg_cover_off" => (136.78537853142188, 0.0, 0.5669973492622375),
+)
 @testset "COTS regression (fixed seeds)" begin
     # (sum, minimum, maximum) of an array, accumulated in Float64
     summary_of(x) = (sum(Float64, x), Float64(minimum(x)), Float64(maximum(x)))
