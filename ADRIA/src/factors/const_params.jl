@@ -27,6 +27,29 @@ const DEFAULT_ZONE_SCORES = Dict{Symbol,Float64}(
 )
 
 """
+Default caps on the values of the criteria in a decision matrix: criterion => cap. Values
+above the cap are treated as equal. The cap is also the upper bound of the criterion, so
+both change together. Part of `SimConstants.criteria_value_caps`.
+
+- `coral_cover` : a reference maximum above the cover the model reaches: in the
+counterfactual runs on the GBR domain the highest relative cover (of the habitable area) is
+0.757, from an initial maximum of 0.594, so 0.8 caps almost nothing. The historical LTMP
+manta-tow record is not used to set it because its cover is not in the units of the model.
+"""
+const DEFAULT_CRITERIA_VALUE_CAPS = Dict{Symbol,Float64}(:coral_cover => 0.8)
+
+"""
+Default caps on the inputs a criterion is computed from, applied before the computation:
+criterion => cap. Part of `SimConstants.criteria_input_caps`.
+
+- `heat_stress` : DHW above the cap are treated as equal before the projection (see
+[`weighted_projection`](@ref)), so one extreme value cannot stretch the scale of the
+criterion and the projection never exceeds the cap. The cap is the highest upper bound
+`heat_stress` can have, see `_heat_stress_bounds`.
+"""
+const DEFAULT_CRITERIA_INPUT_CAPS = Dict{Symbol,Float64}(:heat_stress => 30.0)
+
+"""
     SimConstants
 
 Struct of simulation constants for ADRIA
@@ -62,6 +85,10 @@ Base.@kwdef mutable struct SimConstants
     # Score of each GBRMPA zone (zone key => score in [0, 1]) for the `gbrmpa_zone`
     # criterion, see `GBRMPA_ZONE_KEYS` and `set_gbrmpa_zone_scores!`
     zone_scores::Dict{Symbol,Float64} = copy(DEFAULT_ZONE_SCORES)
+
+    # Caps of the criteria, see `DEFAULT_CRITERIA_VALUE_CAPS` and `DEFAULT_CRITERIA_INPUT_CAPS`
+    criteria_value_caps::Dict{Symbol,Float64} = copy(DEFAULT_CRITERIA_VALUE_CAPS)
+    criteria_input_caps::Dict{Symbol,Float64} = copy(DEFAULT_CRITERIA_INPUT_CAPS)
 
     ## Environmental parameters
     # # Bleaching stress and coral fecundity parameters
