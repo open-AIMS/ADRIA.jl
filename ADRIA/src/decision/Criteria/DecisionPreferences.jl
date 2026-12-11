@@ -465,12 +465,22 @@ function cluster_diversity(
 end
 
 """
-    geographic_separation(mean_distances::Matrix{Float64})::Vector{Float64}
+    geographical_isolation(mean_distances::Vector{Float64})::Vector{Float64}
 
-Calculate how spatially separated each location is from others.
-Higher scores indicate locations that are more distant from their neighbors.
+Score how isolated each location is: its mean distance to its nearest neighbors (see
+`nearest_neighbor_distances()`) divided by the largest of them. Higher scores indicate
+locations that are more distant from their neighbors, whether or not other isolated
+locations are selected too. The score of a location does not depend on the other
+candidates, see [`geographical_spread`](@ref) for a score that does.
+
+# Arguments
+- `mean_distances` : Mean distance of each location to its nearest neighbors
+
+# Returns
+Scores in [0, 1], where 1 is the most isolated location. All zero if no location has a
+distance above zero.
 """
-function geographic_separation(mean_distances::Vector{Float64})::Vector{Float64}
+function geographical_isolation(mean_distances::Vector{Float64})::Vector{Float64}
     # Normalize to [0,1]
     max_dist = maximum(mean_distances)
     if max_dist > 0
@@ -478,6 +488,51 @@ function geographic_separation(mean_distances::Vector{Float64})::Vector{Float64}
     end
 
     return zeros(length(mean_distances))
+end
+
+"""
+    geographical_spread(coords::Vector{Tuple{Float64,Float64}})::Vector{Float64}
+
+Score locations such that any prefix of the resulting ranking is geographically well
+spread out.
+
+Locations are ordered by Farthest Point Sampling and assigned decaying scores. The
+highest scoring location is the one closest to the centroid of all locations, and each
+subsequent location is the one that is farthest away from all higher scoring locations.
+Selecting the `n` highest scoring locations therefore maximizes geographic coverage,
+whatever the value of `n`.
+
+Scores decay with the logarithm of the rank. As the criteria are normalized per column
+by the MCDA methods, it is the slope of the decay around the selection boundary that
+determines how much influence this criterion holds relative to the others. A logarithmic
+decay has a slope proportional to `1 / rank`, which helps to discriminate between candidate
+locations when deploying to a small fraction of the domain.
+
+The scores are relative to the locations given, so they must be computed for the candidate
+locations only. The ordering is computed once and does not react to the locations an MCDA
+method ends up selecting, so it biases the selection towards spread rather than
+guaranteeing it.
+
+# Arguments
+- `coords` : Coordinates (longitude, latitude) of each candidate location
+
+# Returns
+Scores in [0, 1], where 1 is the location closest to the centroid and 0 the last in the
+ordering.
+
+# See also
+- `farthest_point_ordering()`
+"""
+function geographical_spread(coords::Vector{Tuple{Float64,Float64}})::Vector{Float64}
+    n_locs = length(coords)
+    n_locs <= 1 && return ones(n_locs)
+
+    spread_scores = zeros(n_locs)
+    for (rank, loc_idx) in enumerate(farthest_point_ordering(coords))
+        spread_scores[loc_idx] = 1.0 - log(rank) / log(n_locs)
+    end
+
+    return spread_scores
 end
 
 # """

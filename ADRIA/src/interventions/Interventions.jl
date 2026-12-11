@@ -366,9 +366,18 @@ function setup_guided_intervention(
         return pref, nothing, nothing
     end
 
-    # Calculate cluster diversity and geographic separation scores
+    # Calculate cluster diversity, geographical isolation and geographical spread scores
     diversity_scores = decision.cluster_diversity(domain.loc_data.cluster_id)
-    separation_scores = decision.geographic_separation(domain.loc_data.mean_to_neighbor)
+    isolation_scores = decision.geographical_isolation(domain.loc_data.mean_to_neighbor)
+
+    # Spread is ranked over the valid locations only. The ranking is quadratic in the
+    # number of locations, so it is skipped when the criterion has no weight.
+    spread_weight = pref.weights[findfirst(==(:geographical_spread), pref.names)]
+    spread_scores = if spread_weight > 0.0
+        decision.geographical_spread(centroids(domain.loc_data[valid_locs_mask, :]))
+    else
+        zeros(count(valid_locs_mask))
+    end
 
     decision_mat = decision_matrix(
         domain.loc_ids[valid_locs_mask],
@@ -376,7 +385,8 @@ function setup_guided_intervention(
         depth=domain.loc_data.depth_med[valid_locs_mask],
         out_spread=location_out_spread(domain)[valid_locs_mask],
         cluster_diversity=diversity_scores[valid_locs_mask],
-        geographic_separation=separation_scores[valid_locs_mask]
+        geographical_isolation=isolation_scores[valid_locs_mask],
+        geographical_spread=spread_scores
     )
     strategy =
         is_intervention ?
