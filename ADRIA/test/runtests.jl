@@ -111,6 +111,7 @@ if _in_shard("spec")
         _timed_include("decisions/criteria_caps.jl")
         _timed_include("decisions/criteria.jl")
         _timed_include("decisions/revisit_cadence.jl")
+        _timed_include("decisions/juvenile_abundance.jl")
     end
     _abort_if_failed(tier3, "Tier 3 (Spec & Domain Loads)")
 end

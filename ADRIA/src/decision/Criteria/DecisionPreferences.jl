@@ -1,7 +1,7 @@
 using StatsBase
 using YAXArrays
 import YAXArrays.DD: At
-using ADRIA: Factor, DiscreteOrderedUniformDist, component_params
+using ADRIA: Factor, DiscreteOrderedUniformDist, component_params, juvenile_size_classes
 
 abstract type DecisionPreference end
 
@@ -481,6 +481,38 @@ function cluster_diversity(
     end
 
     return diversity_scores
+end
+
+"""
+    juvenile_abundance(C_cover_t::AbstractArray{<:Real,3})::Vector{Float64}
+
+Rank-transformed juvenile abundance for each location: the absolute cover J in the size
+classes that ADRIA counts as juvenile (`ADRIA.juvenile_size_classes`, the same definition
+as `relative_juveniles`), relative to habitable area.
+
+Raw juvenile cover is highly skewed, so values are replaced by their rank among the given
+locations, scaled to (0, 1) with mean 0.5. Locations with equal juvenile cover (including
+those with none) share a rank. Where ranking is impossible (fewer than two locations) all
+locations are given the neutral value 0.5. Ranks are relative to the locations passed in,
+so pass only the candidate locations being assessed.
+
+Unlike a juvenile share, J / (J + A), this does not depend on adult cover.
+
+# Arguments
+- `C_cover_t` : Coral cover relative to habitable area, of shape [groups ⋅ sizes ⋅ locations]
+
+# Returns
+Criteria values for each location; higher values indicate more juveniles. Whether low or
+high abundance is preferred is set by the criterion direction (`minimum` in the catalog).
+"""
+function juvenile_abundance(C_cover_t::AbstractArray{<:Real,3})::Vector{Float64}
+    n_locs = size(C_cover_t, 3)
+    n_locs > 1 || return fill(0.5, n_locs)
+
+    is_juvenile = juvenile_size_classes(size(C_cover_t, 2))
+    juv_cover = vec(sum(@view(C_cover_t[:, is_juvenile, :]); dims=(1, 2)))
+
+    return (tiedrank(juv_cover) .- 0.5) ./ n_locs
 end
 
 """
