@@ -262,7 +262,7 @@ end
 
 Attach `model` to `domain`, after the already attached submodels. This is the only way to
 attach a submodel. Calls `ADRIAinterfaces.load_inputs(model, dpkg_path, info)` once, with the
-domain's location ids and timeframe as `info` (see [`_domain_info`](@ref)), and registers the
+domain's location ids and timeframe as `info` (see `_domain_info`), and registers the
 parameters the model declares (`ADRIAinterfaces.parameters`) as rows of the domain's
 parameter table, with the submodel's name as `component`. They appear in `model_spec`, are
 sampled by `sample` and are copied with the domain (`copy`/`deepcopy`).
@@ -282,7 +282,7 @@ the bounds the model declared (which stay available to `set_factor_bounds!`). A 
 or bool parameter takes one of its declared levels only.
 
 Nothing is changed if an error is thrown. The name of the model must be valid, unique and
-not reserved (see [`_check_submodel_name`](@ref)); it may not be the name of a built-in
+not reserved (see `_check_submodel_name`); it may not be the name of a built-in
 component either. Parameter names must not already be factors of the domain, be `RCP` or
 `env_block`, or contain a substring the core model selects factors by (`growth_acceleration`,
 `mb_rate_scale`, `linear_extension_scale`, `iv_CAq_N`). Throws an
