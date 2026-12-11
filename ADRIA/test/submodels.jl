@@ -122,6 +122,21 @@ end
         caches = ADRIA._prepare_submodels(dom, on)
         cslots = ADRIA._init_submodels(dom, ps, names(on), caches, Random.Xoshiro(1))
         @test length(cslots) == 1 && cslots[1].state.conn === caches[1]
+
+        # The habitable fraction from the context reaches the COTS state
+        pc = copy(on)
+        pc.cots_per_capita_consumption .= 1.0
+        pcs = ADRIA._init_submodels(
+            dom, ADRIA.DataCube(Vector(pc[1, :]); factors=names(pc)), names(pc),
+            ADRIA._prepare_submodels(dom, pc), Random.Xoshiro(1)
+        )
+        @test pcs[1].state.habitable_fraction == Float64.(ADRIA.location_k(dom))
+
+        # COTS on without a prepared cache is an error, not a silent skip
+        @test_throws ErrorException ADRIA._init_submodels(
+            dom, ps, names(on), ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row)),
+            Random.Xoshiro(1)
+        )
     end
 
     @testset "logs of COTS and an attached submodel, COTS first" begin
@@ -538,14 +553,15 @@ end
 
     @testset "fixed-seed checksum of a short run (detached)" begin
         # Total of the raw cover array of scenario 2 of a seeded 4-scenario sample on
-        # Test_domain RCP 45 (75 timesteps). Generated from the current code (7490170f
-        # plus Stage 0): a change here means simulation results changed, which needs a
-        # deliberate decision; update the value only for an intended result change.
+        # Test_domain RCP 45 (75 timesteps). A change here means simulation results
+        # changed, which needs a deliberate decision; update the value only for an
+        # intended result change.
         # Not exact on purpose: the last digits can differ across Julia versions (the previous
         # value differed in the last digit between 1.12.7 and 1.13.4); rtol 1e-10 is far above
         # that and far below any real result change. The regression harness (test/regression)
-        # is the exact, same-version gate. Regenerated (1.13.4) when the criteria weights gained
-        # the `out_spread` factors, which changed the seeded sample, not the model results.
+        # is the exact, same-version gate. Regenerated on 1.13.4 at main 47aa93686, whose
+        # seeded sample and results had drifted (wave_stress removed, criteria caps added);
+        # main and the COTS-on-hooks branch give the same value.
         old_rng = copy(Random.default_rng())
         Random.seed!(42)
         s42 = ADRIA.sample(dom, 4)

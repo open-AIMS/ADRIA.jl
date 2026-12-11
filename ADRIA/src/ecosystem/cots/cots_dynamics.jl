@@ -20,6 +20,12 @@ function cots_runtime_params(params::NamedTuple)::COTSMod.COTSParams
     return _cots_runtime_params(factor -> getproperty(params, factor))
 end
 
+"""
+    _cots_runtime_params(factor_value)
+
+Build `COTSMod.COTSParams` from `factor_value(factor)`, which returns the value of each COTS
+factor.
+"""
 function _cots_runtime_params(factor_value)::COTSMod.COTSParams
     kwargs = (
         field => _cots_param_value(factor, factor_value(factor))
@@ -97,6 +103,11 @@ ADRIAinterfaces.parameters(::CotsSubmodel)::Vector{ADRIAinterfaces.ParamSpec} =
     COTS_PARAM_SPECS
 ADRIAinterfaces.active(::CotsSubmodel, params::NamedTuple)::Bool = params.cots_on == 1
 
+"""
+    ADRIAinterfaces.load_inputs(::CotsSubmodel, dpkg_path, info)
+
+Load the COTS inputs of the data package at `dpkg_path` for the domain described by `info`.
+"""
 function ADRIAinterfaces.load_inputs(
     ::CotsSubmodel, dpkg_path::AbstractString, info::ADRIAinterfaces.DomainInfo
 )::CotsInputs
@@ -223,7 +234,9 @@ function ADRIAinterfaces.log_specs(
 end
 
 """
-    ADRIAinterfaces.step!(::CotsSubmodel, ::AfterDisturbances, state, ctx, view, tstep, year)
+    ADRIAinterfaces.step!(
+        ::CotsSubmodel, ::AfterDisturbances, state, ctx, view, tstep, year
+    )
 
 Advance the COTS population one year and apply its grazing to the cover in `view`.
 """
@@ -311,8 +324,8 @@ end
 The output logs of the COTS submodel, as `LogSpec`s: `cots_pop_log` (COTS density by age
 class, per hectare) and `cots_condition_log` (body condition). In a result set they are
 `rs.logs.cots.pop` and `rs.logs.cots.condition`, stored as `logs/cots/pop` and
-`logs/cots/condition` (see `COTS_LOG_NAMES` and [`cots_group_log_specs`](@ref)). `CotsSubmodel`
-declares these as its `log_specs`.
+`logs/cots/condition` (see `COTS_LOG_NAMES` and [`cots_group_log_specs`](@ref)).
+`CotsSubmodel` declares these as its `log_specs`.
 """
 function cots_log_specs(tf::Int, n_locs::Int)::Vector{ADRIAinterfaces.LogSpec}
     return [

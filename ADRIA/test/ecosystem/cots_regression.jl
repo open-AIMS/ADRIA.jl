@@ -22,7 +22,8 @@ end
 @isdefined(with_temp_output_dir) || include(joinpath(@__DIR__, "..", "output_sandbox.jl"))
 
 # Printed by this file (COTS_REGRESSION_PRINT=true): (sum, minimum, maximum). Regenerated on
-# Julia 1.13.4, the reference version (other versions get coarse tolerances for COTS-on cases); main (47aa93686) and the Stage 3a branch print identical values.
+# Julia 1.13.4, the reference version (other versions get coarse tolerances for COTS-on
+# cases); main at 47aa93686 prints identical values.
 const EXPECTED = Dict{String,NTuple{3,Float64}}(
     "td_cover_off1" => (185.06570051028393, 0.0, 0.6361874341964722),
     "td_cover_off2" => (137.23470478484523, 0.0, 0.5700444579124451),

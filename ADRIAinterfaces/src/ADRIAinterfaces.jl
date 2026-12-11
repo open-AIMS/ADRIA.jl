@@ -279,7 +279,7 @@ The only window a [`step!`](@ref) hook has on the coral model at a phase.
   location's habitable area** (not absolute area; multiply by `habitable_area` for area).
   **Mutable in place, decrease only**: a hook may reduce any entry (down to zero) and must
   never increase one. The host snapshots cover before the submodel phase and, when any
-  submodel is attached, checks per cell that the value after the phase is `<=` the value
+  submodel is active, checks per cell that the value after the phase is `<=` the value
   before (exact comparison) and raises an error otherwise, so an increase of any size is
   caught, including one that only offsets a disturbance loss or fills an empty cell. The
   reduction is then propagated to the coral groups through the survival ratio.

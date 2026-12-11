@@ -114,8 +114,8 @@ end
     _attach_submodel!(domain::Domain, model::Submodel)::Domain
 
 Interim mechanism (not the final attach API): attach `model` to `domain` after the
-already attached submodels. Calls `ADRIAinterfaces.load_inputs(model, dpkg_path, info)` once,
-with the domain's location ids and timeframe as `info` (see [`_domain_info`](@ref)).
+already attached submodels. Calls `ADRIAinterfaces.load_inputs(model, dpkg_path, info)`
+once, with the domain's location ids and timeframe as `info` (see [`_domain_info`](@ref)).
 Attached submodels are copied with the domain's `SpecStore` (`copy`/`deepcopy`). The model's
 name must be valid and unique, and not reserved: see [`_check_submodel_name`](@ref).
 """
