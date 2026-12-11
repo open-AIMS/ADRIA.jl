@@ -119,7 +119,7 @@ export
     LowDHWBleaching,
     CAqCriteriaWeights, FogCriteriaWeights, LvMCriteriaWeights,
     loc_area, site_k_area, loc_k_area, loc_coral_cover, loc_recruits_cover,
-    Domain, ADRIADomain,
+    Domain, ADRIADomain, attach!,
     metrics, select, timesteps, env_stats, viz
 
 using .analysis: AnnotatedOutcomes, attach_scenario_metadata

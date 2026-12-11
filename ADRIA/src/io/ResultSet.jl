@@ -1063,8 +1063,8 @@ scenario_sources(rs::ADRIAResultSet)::Vector{Int} = reduce(
 What produced each source of the result set, aligned with [`model_specs`](@ref): a
 `Dict` with `adria_version` (leading `v`, as the `ADRIA_VERSION` attr), `julia_version`,
 `interface_version`, `models` (attached submodels in attach order, then COTS if it was on;
-each with `name`, `type`, `module`, `version`, `revision`) and `overrides` (always empty
-today).
+each with `name`, `type`, `module`, `version`, `revision`) and `overrides` (one record per
+parameter overridden when a submodel was attached; empty if none).
 
 A result set that is not merged has one record. A set made by [`combine_results`](@ref)
 has one record per source, in source order; merging a merged set adds its records, not one

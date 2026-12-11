@@ -13,8 +13,8 @@
 #            `ShrinkMock(0.1)` attached (defined below, so the reference and the candidate
 #            run identical mock code whatever the checkout's test support holds): exercises
 #            the submodel hook path (step, decrease-only check, record) and the propagation
-#            of the reduced cover. Needs `_attach_submodel!` and the ADRIAinterfaces hook
-#            API in the checkout (present since the hook plumbing landed).
+#            of the reduced cover. Needs `attach!` (or the interim `_attach_submodel!`) and the
+#            ADRIAinterfaces hook API in the checkout (present since the hook plumbing landed).
 #
 # Per-stage variants: if a stage renames accessors, copy this file to e.g. driver_stage1.jl
 # and point ADRIA_REGRESSION_DRIVER at it (see README.md). Keep the ensemble identical.
@@ -43,9 +43,8 @@ mutable struct MockState
 end
 AI.phases(::ShrinkMock) = (AI.AfterDisturbances(),)
 AI.submodel_name(::ShrinkMock) = :shrink_mock
-AI.parameters(::ShrinkMock) = [AI.ParamSpec(:mock_on, 1.0, (0.0, 1.0); ptype="integer")]
-AI.active(::ShrinkMock, params::NamedTuple) = params.mock_on == 1.0
-AI.seed_excluded(::ShrinkMock) = [:mock_on]
+AI.parameters(::ShrinkMock) = AI.ParamSpec[]
+AI.active(::ShrinkMock, ::NamedTuple) = true
 AI.load_inputs(::ShrinkMock, path::AbstractString) = (; path=String(path))
 AI.prepare(::ShrinkMock, ctx::AI.SubmodelContext) = (; n_locs=ctx.n_locs)
 function AI.log_specs(::ShrinkMock, ctx::AI.SubmodelContext)
@@ -115,7 +114,10 @@ function main(checkout::String, outdir::String)
     dom_attached = ADRIA.load_domain(
         joinpath(checkout, "test", "data", "Test_domain"), "45"
     )
-    ADRIA._attach_submodel!(dom_attached, ShrinkMock(SHRINK_FRAC))
+    # `attach!` replaced the interim `_attach_submodel!`; the mock declares no parameters,
+    # so the scenario tables are the same for both
+    attach_fn = isdefined(ADRIA, :attach!) ? ADRIA.attach! : ADRIA._attach_submodel!
+    attach_fn(dom_attached, ShrinkMock(SHRINK_FRAC))
     domains = Dict("attached" => dom_attached)
     for name in sort!(collect(keys(cases)))
         case_dir = joinpath(outdir, name)

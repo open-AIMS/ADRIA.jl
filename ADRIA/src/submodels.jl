@@ -1,7 +1,7 @@
 # Plumbing that lets the run loop call the hooks of ADRIAinterfaces on the submodels of a
-# domain: the implicit COTS submodel, then those attached to the domain. Interim: there is
-# no public attach API yet (see `_attach_submodel!`). With COTS off and no submodel
-# attached, no submodel is stepped and the run is unchanged (no extra RNG draws).
+# domain: the implicit COTS submodel, then those attached to the domain (see `attach!`).
+# With COTS off and no submodel attached, no submodel is stepped and the run is unchanged
+# (no extra RNG draws).
 
 using TOML: TOML
 using ADRIAinterfaces: ADRIAinterfaces
@@ -12,12 +12,16 @@ using ADRIAinterfaces: DomainInfo
     AttachedSubmodel(model::Submodel, inputs)
 
 A submodel attached to a domain together with the result of `load_inputs` for that domain.
-Held in `domain.spec_store.submodels`, in attach order.
+Held in `domain.spec_store.submodels`, in attach order. `overrides` holds one provenance
+record per parameter overridden at attach time (see [`attach!`](@ref)).
 """
 struct AttachedSubmodel
     model::Submodel
     inputs::Any
+    overrides::Vector{Dict{String,Any}}
 end
+AttachedSubmodel(model::Submodel, inputs)::AttachedSubmodel =
+    AttachedSubmodel(model, inputs, Dict{String,Any}[])
 
 """
     attached_submodels(domain::Domain)::Vector{AttachedSubmodel}
@@ -111,26 +115,288 @@ function _domain_info(domain::Domain)::DomainInfo
 end
 
 """
-    _attach_submodel!(domain::Domain, model::Submodel)::Domain
-
-Interim mechanism (not the final attach API): attach `model` to `domain` after the
-already attached submodels. Calls `ADRIAinterfaces.load_inputs(model, dpkg_path, info)`
-once, with the domain's location ids and timeframe as `info` (see [`_domain_info`](@ref)).
-Attached submodels are copied with the domain's `SpecStore` (`copy`/`deepcopy`). The model's
-name must be valid and unique, and not reserved: see [`_check_submodel_name`](@ref).
+Substrings of factor names that the core model selects factors by (`occursin` in
+`run_model` and the sampling filters), so a submodel parameter may not contain them.
 """
-function _attach_submodel!(domain::Domain, model::Submodel)::Domain
-    _check_submodel_name(domain, model)
+const _CORE_FACTOR_PATTERNS = (
+    "growth_acceleration", "mb_rate_scale", "linear_extension_scale", "iv_CAq_N"
+)
+
+"""
+    _resolve_override(model::Symbol, spec::ParamSpec, override)::NamedTuple
+
+Normalise and check one override of `spec` (parameter of submodel `model`) to
+`(nominal, dist, dist_params)`: the value of the parameter table's `val`, the `ParamSpec`
+`dist` symbol and the `dist_params` (`Vector{Float64}`). Accepted forms, see [`attach!`](@ref):
+a number (constant), `[nominal, lo, hi]` (a vector or tuple; keeps the declared `dist`) and
+a `Dict` with `:nominal`, `:dist` and `:dist_params`.
+
+Throws a `DomainError` if the range is not inside the declared bounds (or a categorical
+value is not a declared level), and an `ArgumentError` for any other invalid override.
+"""
+function _resolve_override(model::Symbol, spec::ParamSpec, override)::NamedTuple
+    who = "Submodel `$model`, parameter `$(spec.name)`"
+    blo, bhi = spec.bounds
+
+    if spec.dist === :categorical
+        override isa Real || throw(
+            ArgumentError(
+                "$who: a categorical or bool parameter takes a single declared level " *
+                "as override, got $(repr(override))"
+            )
+        )
+        v = Float64(override)
+        v in spec.levels || throw(
+            DomainError(
+                v, "$who: override is not one of the declared levels $(spec.levels)"
+            )
+        )
+        return (; nominal=v, dist=:categorical, dist_params=fill(v, length(spec.levels)))
+    end
+
+    dist::Symbol = spec.dist
+    nominal::Float64 = spec.default
+    params::Vector{Float64} = Float64[]
+    if override isa Real
+        nominal = Float64(override)
+        _, n = _spec_dist(spec)
+        params = fill(nominal, n)
+        dist === :discrete_ordered && (params[3] = spec.dist_params[3])
+    elseif override isa Union{AbstractVector,Tuple}
+        (length(override) == 3 && all(x -> x isa Real, override)) || throw(
+            ArgumentError(
+                "$who: a vector override is [nominal, lo, hi], got $(repr(override))"
+            )
+        )
+        nominal, lo, hi = Float64.(collect(override))
+        params = if dist === :triang
+            [lo, hi, nominal]
+        elseif dist === :discrete_ordered
+            [lo, hi, spec.dist_params[3]]
+        else
+            [lo, hi]
+        end
+    elseif override isa AbstractDict
+        unknown = setdiff(Symbol.(keys(override)), (:nominal, :dist, :dist_params))
+        isempty(unknown) || throw(
+            ArgumentError(
+                "$who: unknown override keys $(collect(unknown)); expected " *
+                ":nominal, :dist and :dist_params"
+            )
+        )
+        o = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in override)
+        haskey(o, :dist_params) ||
+            throw(ArgumentError("$who: a Dict override needs `:dist_params`"))
+        dist = Symbol(get(o, :dist, spec.dist))
+        allowed =
+            spec.kind === :real ? (:uniform, :triang) :
+            (:uniform, :discrete_uniform, :discrete_ordered)
+        (dist === spec.dist || dist in allowed) || throw(
+            ArgumentError(
+                "$who: dist :$dist does not suit a :$(spec.kind) parameter " *
+                "(allowed: $(join(allowed, ", ")))"
+            )
+        )
+        raw = collect(o[:dist_params])
+        nom = get(o, :nominal, spec.default)
+        (all(x -> x isa Real, raw) && nom isa Real) || throw(
+            ArgumentError("$who: `:nominal` and `:dist_params` must be numbers")
+        )
+        params = Float64.(raw)
+        nominal = Float64(nom)
+    else
+        throw(
+            ArgumentError(
+                "$who: override must be a number, [nominal, lo, hi] or a Dict, got " *
+                "$(repr(override))"
+            )
+        )
+    end
+
+    n = _NUMERIC_DISTS[dist][2]
+    length(params) == n || throw(
+        ArgumentError("$who: dist :$dist needs $n dist_params, got $(length(params))")
+    )
+    lo, hi = params[1], params[2]
+    lo <= hi || throw(ArgumentError("$who: lower bound $lo exceeds upper bound $hi"))
+    (blo <= lo && hi <= bhi) || throw(
+        DomainError(
+            (lo, hi),
+            "$who: range ($lo, $hi) is outside the declared bounds ($blo, $bhi)"
+        )
+    )
+    (blo <= nominal <= bhi) || throw(
+        DomainError(
+            nominal,
+            "$who: nominal value $nominal is outside the declared bounds ($blo, $bhi)"
+        )
+    )
+    lo <= nominal <= hi || throw(
+        ArgumentError("$who: nominal value $nominal is outside the range ($lo, $hi)")
+    )
+    if spec.kind === :integer && dist !== :uniform
+        all(isinteger, (nominal, lo, hi)) || throw(
+            ArgumentError(
+                "$who: nominal, lo and hi of an integer parameter must be whole numbers"
+            )
+        )
+    end
+    if dist === :triang
+        (blo <= params[3] <= bhi) || throw(
+            DomainError(
+                params[3],
+                "$who: mode $(params[3]) is outside the declared bounds ($blo, $bhi)"
+            )
+        )
+        lo <= params[3] <= hi ||
+            throw(ArgumentError("$who: mode $(params[3]) is outside the range ($lo, $hi)"))
+    elseif dist === :discrete_ordered
+        params[3] > 0 || throw(ArgumentError("$who: step must be positive"))
+    end
+
+    return (; nominal, dist, dist_params=params)
+end
+
+"""
+    attach!(domain::Domain, model::Submodel; overrides=Dict{Symbol,Any}())::Domain
+
+Attach `model` to `domain`, after the already attached submodels. This is the only way to
+attach a submodel. Calls `ADRIAinterfaces.load_inputs(model, dpkg_path, info)` once, with the
+domain's location ids and timeframe as `info` (see `_domain_info`), and registers the
+parameters the model declares (`ADRIAinterfaces.parameters`) as rows of the domain's
+parameter table, with the submodel's name as `component`. They appear in `model_spec`, are
+sampled by `sample` and are copied with the domain (`copy`/`deepcopy`).
+
+Parameters are constant at their declared default unless overridden. `overrides` maps
+parameter names to one of:
+
+- a number: constant at that value;
+- `[nominal, lo, hi]`: the nominal value and sampling range, with the distribution the model
+  declared (for `:triang` the mode is the nominal value);
+- `Dict(:nominal => v, :dist => :triang, :dist_params => [lo, hi, mode])`: also sets the
+  distribution (`:uniform`, `:triang`, `:discrete_uniform` or `:discrete_ordered`, which must
+  suit the parameter).
+
+An override replaces the value and `dist_params` of the row, and the range must be inside
+the bounds the model declared (which stay available to `set_factor_bounds!`). A categorical
+or bool parameter takes one of its declared levels only.
+
+Nothing is changed if an error is thrown. The name of the model must be valid, unique and
+not reserved (see `_check_submodel_name`); it may not be the name of a built-in
+component either. Parameter names must not already be factors of the domain, be `RCP` or
+`env_block`, or contain a substring the core model selects factors by (`growth_acceleration`,
+`mb_rate_scale`, `linear_extension_scale`, `iv_CAq_N`). Throws an
+`ArgumentError` for these and for an override naming a parameter the model does not
+declare or otherwise invalid, and a `DomainError` for an override outside the declared
+bounds.
+
+Attached parameters never enter the per-scenario random seed (see `set_random_seed`), and a
+scenario table without the columns of an attached model is refused by `run_scenarios`.
+"""
+function attach!(
+    domain::Domain, model::Submodel; overrides::AbstractDict=Dict{Symbol,Any}()
+)::Domain
+    Base.@nospecialize overrides
+    name = _check_submodel_name(domain, model)
+    string(name) in _component_name.(spec_components()) && throw(
+        ArgumentError("Submodel name `$name` is the name of a built-in component")
+    )
+
+    store = domain.spec_store
+    specs = ADRIAinterfaces.parameters(model)
+    names = Symbol[s.name for s in specs]
+    dups = [n for n in unique(names) if count(==(n), names) > 1]
+    isempty(dups) || throw(
+        ArgumentError("Submodel `$name` declares parameters with the same name: $dups")
+    )
+    reserved = [
+        n for n in names if n in (:RCP, :env_block) ||
+        any(pat -> occursin(pat, String(n)), _CORE_FACTOR_PATTERNS)
+    ]
+    isempty(reserved) || throw(
+        ArgumentError(
+            "Parameter name(s) $reserved of submodel `$name` are not allowed: they are " *
+            "reserved or contain a pattern the core model selects factors by " *
+            "($(join(_CORE_FACTOR_PATTERNS, ", ")))"
+        )
+    )
+    clash = [n for n in names if haskey(store.row_of, n)]
+    isempty(clash) || throw(
+        ArgumentError(
+            "Parameters of submodel `$name` clash with factors already in the domain: " *
+            "$clash"
+        )
+    )
+
+    rows = try
+        spec_rows(specs)
+    catch err
+        err isa ArgumentError || rethrow()
+        throw(ArgumentError("Submodel `$name`: " * err.msg))
+    end
+
+    unknown = [k for k in keys(overrides) if !(Symbol(k) in names)]
+    isempty(unknown) || throw(
+        ArgumentError(
+            "Submodel `$name` has no parameter(s) $(Symbol.(unknown)) to override; its " *
+            "parameters are $names"
+        )
+    )
+    ovr = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in overrides)
+    length(ovr) == length(overrides) || throw(
+        ArgumentError("Submodel `$name`: overrides name the same parameter more than once")
+    )
+    resolved = Dict{Symbol,NamedTuple}(
+        s.name => _resolve_override(name, s, ovr[s.name]) for
+        s in specs if haskey(ovr, s.name)
+    )
+
     inputs = ADRIAinterfaces.load_inputs(
         model, String(domain.env_layer_md.dpkg_path), _domain_info(domain)
     )
-    push!(domain.spec_store.submodels, AttachedSubmodel(model, inputs))
+
+    for (i, (fn, row)) in enumerate(rows)
+        haskey(resolved, fn) || continue
+        r = resolved[fn]
+        dist_type = r.dist === :categorical ? row.dist : _NUMERIC_DISTS[r.dist][1]
+        rows[i] =
+            fn => merge(
+                row, (; val=r.nominal, dist=dist_type, dist_params=r.dist_params)
+            )
+    end
+
+    if !isempty(rows)
+        first_new = nrow(store.tbl) + 1
+        append!(store.tbl, _component_table(String(name), rows))
+        for (k, (fn, _)) in enumerate(rows)
+            store.row_of[fn] = first_new + k - 1
+        end
+    end
+
+    records = Dict{String,Any}[
+        Dict{String,Any}(
+            "model" => String(name), "param" => String(fn), "nominal" => r.nominal,
+            "dist" => String(r.dist), "dist_params" => r.dist_params
+        ) for (fn, r) in resolved
+    ]
+    sort!(records; by=r -> r["param"])
+    push!(store.submodels, AttachedSubmodel(model, inputs, records))
     return domain
 end
 
-"""Remove all submodels attached with `_attach_submodel!`."""
+"""Remove all submodels attached with [`attach!`](@ref), and their parameter rows."""
 function _detach_submodels!(domain::Domain)::Domain
-    empty!(domain.spec_store.submodels)
+    store = domain.spec_store
+    comps = String[String(ADRIAinterfaces.submodel_name(a.model)) for a in store.submodels]
+    if !isempty(comps)
+        deleteat!(store.tbl, findall(in(comps), store.tbl.component))
+        empty!(store.row_of)
+        merge!(
+            store.row_of,
+            Dict{Symbol,Int}(f => i for (i, f) in enumerate(store.tbl.fieldname))
+        )
+    end
+    empty!(store.submodels)
     return domain
 end
 
@@ -155,9 +421,25 @@ end
     _validate_submodels(domain::Domain, scens::DataFrame)::Nothing
 
 Call `validate` of each submodel of the run, COTS included (once per run, before any
-scenario runs).
+scenario runs). Throws an `ArgumentError` naming the submodel if `scens` lacks a parameter
+column of an attached submodel.
 """
 function _validate_submodels(domain::Domain, scens::DataFrame)::Nothing
+    cols = Set(names(scens))
+    for a in attached_submodels(domain)
+        missing_cols = [
+            String(p.name) for
+            p in ADRIAinterfaces.parameters(a.model) if !(String(p.name) in cols)
+        ]
+        isempty(missing_cols) || throw(
+            ArgumentError(
+                "The scenario table lacks parameter column(s) of the attached submodel " *
+                "`$(ADRIAinterfaces.submodel_name(a.model))`: $missing_cols. Sample the " *
+                "scenarios from the domain after attaching the submodel."
+            )
+        )
+    end
+
     for a in _run_submodels(domain)
         ADRIAinterfaces.validate(a.model, a.inputs, scens)
     end
@@ -201,12 +483,21 @@ function _any_cots_on(scens::DataFrame)::Bool
     return "cots_on" in names(scens) && any(==(1), scens.cots_on)
 end
 
-# Factors excluded from the random seed by the attached submodels.
+"""
+    _submodel_seed_excluded(domain::Domain)::Vector{String}
+
+Factors left out of the random seed: all parameters of the attached submodels (so attaching
+a model never changes the seed of a scenario), and those a submodel lists with the
+`seed_excluded` hook.
+"""
 function _submodel_seed_excluded(domain::Domain)::Vector{String}
     subs = attached_submodels(domain)
     isempty(subs) && return String[]
     return String[
-        string(f) for a in subs for f in ADRIAinterfaces.seed_excluded(a.model)
+        string(f) for a in subs for f in vcat(
+            Symbol[p.name for p in ADRIAinterfaces.parameters(a.model)],
+            ADRIAinterfaces.seed_excluded(a.model)
+        )
     ]
 end
 
@@ -432,8 +723,9 @@ What produced a run, written to the result store: ADRIA (with a leading `v`, lik
 `ADRIA_VERSION` attr; other versions are plain), Julia and submodel interface versions;
 `models`, the attached submodels in attach order followed by the built-in COTS model
 (`COTSMod`, with its package version, manifest revision and tree hash) when any scenario
-has `cots_on = 1`; and `overrides` (always empty: there is no mechanism to override
-submodel parameters except the scenario table, which is stored in `inputs`).
+has `cots_on = 1`; and `overrides`, one record per parameter overridden in `attach!`
+(`model`, `param`, `nominal`, `dist`, `dist_params`), in attach order (the values the
+scenarios took are in `inputs`).
 Deterministic for a given run apart from the versions.
 """
 function _provenance_record(domain::Domain, scens::DataFrame)::Dict{String,Any}
@@ -459,6 +751,7 @@ function _provenance_record(domain::Domain, scens::DataFrame)::Dict{String,Any}
         "julia_version" => string(VERSION),
         "interface_version" => string(ADRIAinterfaces.SUBMODEL_INTERFACE_VERSION),
         "models" => models,
-        "overrides" => Any[]
+        "overrides" =>
+            Dict{String,Any}[o for a in attached_submodels(domain) for o in a.overrides]
     )
 end
