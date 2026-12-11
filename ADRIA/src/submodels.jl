@@ -1,7 +1,7 @@
 # Plumbing that lets the run loop call the hooks of ADRIAinterfaces on the submodels of a
 # domain: the implicit COTS submodel, then those attached to the domain. Interim: there is
 # no public attach API yet (see `_attach_submodel!`). With COTS off and no submodel
-# attached, no hook runs and the run is unchanged (no extra RNG draws).
+# attached, no submodel is stepped and the run is unchanged (no extra RNG draws).
 
 using TOML: TOML
 using ADRIAinterfaces: ADRIAinterfaces
@@ -166,7 +166,7 @@ end
 
 """
     _prepare_submodels(domain::Domain)::Vector{Any}
-    _prepare_submodels(domain::Domain, scens::DataFrame)::Vector{Any}
+    _prepare_submodels(domain::Domain, scens::Union{Nothing,DataFrame})::Vector{Any}
 
 Call `prepare` of each submodel of the run, COTS included (once per run). The caches are
 shared, read-only, by all scenarios and threads. With `scens`, the cache of a submodel no
@@ -190,7 +190,14 @@ Whether any scenario in `scens` can run `model`. Attached submodels are always n
 COTS is needed only if some scenario has `cots_on` = 1 (always, if `scens` is `nothing`).
 """
 _needed(::Submodel, scens)::Bool = true
-function _needed(::CotsSubmodel, scens::DataFrame)::Bool
+_needed(::CotsSubmodel, scens::DataFrame)::Bool = _any_cots_on(scens)
+
+"""
+    _any_cots_on(scens::DataFrame)::Bool
+
+Whether any scenario in `scens` has COTS on (`cots_on` = 1).
+"""
+function _any_cots_on(scens::DataFrame)::Bool
     return "cots_on" in names(scens) && any(==(1), scens.cots_on)
 end
 
@@ -315,9 +322,9 @@ end
 
 Enforce the submodel contract that cover may only decrease: per cell, `after <= before`
 (exact), where `before` is the cover snapshot taken just before the submodel phase.
-Only called when a submodel is active (COTS included). The comparison is exact on purpose, so a
-submodel that rescales cover must not round a value up by even one ulp. NaN and negative
-values also fail.
+Only called when a submodel is active (COTS included). The comparison is exact on purpose,
+so a submodel that rescales cover must not round a value up by even one ulp. NaN and
+negative values also fail.
 
 Caveat: if the host ever handed over a negative value (it currently does not), this check
 fails whatever the submodel does, since clamping it up to `0.0` is an increase and leaving
@@ -434,7 +441,7 @@ function _provenance_record(domain::Domain, scens::DataFrame)::Dict{String,Any}
         _model_provenance(a.model) for a in attached_submodels(domain)
     ]
 
-    if "cots_on" in names(scens) && any(==(1), scens.cots_on)
+    if _any_cots_on(scens)
         cots_ver = pkgversion(COTSMod)
         push!(
             models,

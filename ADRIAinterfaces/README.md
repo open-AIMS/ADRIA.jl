@@ -94,7 +94,7 @@ All hooks have no-op defaults; implement the ones you need. In the order the hos
 | `log_specs(sm, ctx)` | per active scenario | Declare output logs (`LogSpec`s). |
 | `init_state(sm, ctx, params, rng)` | per active scenario | Return the mutable per-scenario state. Return a concretely typed value. |
 | `step!(...)` | each timestep, each phase in `phases(sm)` | See above. |
-| `record!(sm, bufs, state, tstep)` | each timestep, after all `step!` calls | Write the timestep's values into the log buffers `bufs`. Must not mutate coral cover. |
+| `record!(sm, bufs, state, tstep)` | each timestep, after all `step!` calls | Write the timestep's values into the log buffers `bufs` (row 1 stays zero: stepping starts at timestep 2). Must not mutate coral cover. |
 
 `parameters(sm)` (scenario factors, as `ParamSpec`s), `seed_excluded(sm)` and
 `submodel_name(sm)` are declarations rather than calls in the run loop. Each hook is

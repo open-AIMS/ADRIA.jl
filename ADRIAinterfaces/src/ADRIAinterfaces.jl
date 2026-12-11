@@ -20,7 +20,8 @@ submodel package (or an ADRIA-side adapter for it) depends on it and implements 
    [`step!`](@ref), then [`record!`](@ref).
 
 Within a phase, the order is the one documented on the phase type: core model processes
-first, then submodels in attach order, then the core model carries on.
+first, then the submodels in an order chosen by the host (which can affect results, see
+[`AfterDisturbances`](@ref)), then the core model carries on.
 
 Every hook has a no-op default, so a submodel implements only what it needs. State returned
 by [`init_state`](@ref) and the context/view types are concretely typed so that hooks can be
@@ -430,8 +431,9 @@ end
 
 Called once per timestep for every active submodel, after all submodels' [`step!`](@ref)
 calls at [`AfterDisturbances`](@ref) of that timestep (so: all steps, then all records,
-each in the host's run order), whether or not the submodel lists any phase. Writes the timestep's
-values into `bufs`, the buffers allocated for this submodel from [`log_specs`](@ref).
+each in the host's run order), whether or not the submodel lists any phase. Writes the
+timestep's values into `bufs`, the buffers allocated for this submodel from
+[`log_specs`](@ref).
 Must not mutate coral cover. Default: no-op.
 """
 record!(::Submodel, bufs::NamedTuple, state, tstep::Int)::Nothing = nothing

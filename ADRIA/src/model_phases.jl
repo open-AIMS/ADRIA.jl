@@ -881,9 +881,9 @@ end
     _step_submodel_hooks!(slots, cover_before, C_cover_t, dhw_t, vec_abs_k, tstep, year)
 
 Submodels of the run, in order (COTS first, then those attached to the domain), at the
-`AfterDisturbances` phase: they may only reduce `C_cover_t`, checked per cell against the snapshot `cover_before`
-taken just before the phase. Only called when a submodel is active. `@noinline` keeps
-the hooks (specialised per submodel combination) out of the compiled time loop.
+`AfterDisturbances` phase: they may only reduce `C_cover_t`, checked per cell against the
+snapshot `cover_before` taken just before the phase. Only called when a submodel is active.
+`@noinline` keeps the hooks (specialised per submodel combination) out of the compiled time loop.
 """
 @noinline function _step_submodel_hooks!(
     slots::Tuple, cover_before, C_cover_t, dhw_t, vec_abs_k, tstep::Int64, year::Int64

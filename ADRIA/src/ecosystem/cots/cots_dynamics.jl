@@ -168,6 +168,10 @@ function ADRIAinterfaces.init_state(
     ::CotsSubmodel, ctx::ADRIAinterfaces.SubmodelContext{CotsInputs}, params::NamedTuple,
     rng::AbstractRNG
 )::CotsState
+    isnothing(ctx.cache) &&
+        error(
+            "COTS cache not prepared: no scenario given to `_prepare_submodels` had COTS on"
+        )
     inputs = ctx.inputs
     separated::Bool = params.cots_separated_recruitment == 1
     conn_mode = round(Int64, params.cots_larval_conn_mode)
@@ -209,7 +213,8 @@ end
 """
     ADRIAinterfaces.log_specs(::CotsSubmodel, ctx)::Vector{LogSpec}
 
-The COTS logs (see [`cots_group_log_specs`](@ref)), sized to the run's timeframe and locations.
+The COTS logs (see [`cots_group_log_specs`](@ref)), sized to the run's timeframe and
+locations.
 """
 function ADRIAinterfaces.log_specs(
     ::CotsSubmodel, ctx::ADRIAinterfaces.SubmodelContext

@@ -124,7 +124,7 @@ end
         @test length(cslots) == 1 && cslots[1].state.conn === caches[1]
     end
 
-    @testset "COTS with an attached submodel steps first, then the attached one" begin
+    @testset "logs of COTS and an attached submodel, COTS first" begin
         d3 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA._attach_submodel!(d3, ShrinkMock(0.1))
         on = scens[2:2, :]
