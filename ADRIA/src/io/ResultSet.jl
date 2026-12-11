@@ -699,9 +699,6 @@ function _combine_results(result_sets::Vector{ResultSet})::ResultSet
         push!(sub_specs, g => specs)
     end
 
-    sub_fill =
-        any(rs -> !all(((g, l),) -> _has_log(rs, g, l), sub_pairs), result_sets) ?
-        Float32(NaN) : Float32(0)
     logs = (;
         zip(
             [
@@ -723,7 +720,7 @@ function _combine_results(result_sets::Vector{ResultSet})::ResultSet
                 size(rs1.coral_dhw_tol_log, :species) ÷ size(rs1.iv_CAq_log, :coral_id),
                 batch_size;
                 sub_specs=sub_specs,
-                sub_fill=sub_fill
+                sub_fill=Float32(NaN)
             )
         )...
     )

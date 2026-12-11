@@ -8,7 +8,7 @@
     cots_runtime_params(param_set::YAXArray)::COTSMod.COTSParams
     cots_runtime_params(params::NamedTuple)::COTSMod.COTSParams
 
-Build COTSMod's runtime parameters from a scenario's `CotsParams` factors, following
+Build COTSMod's runtime parameters from a scenario's COTS factors, following
 `COTS_PARAM_MAP`: from the scenario's parameter set, or from the factor values the run loop
 hands to the submodel (`parameters`, by name). Mechanisms that are not exposed as factors
 keep COTSMod's defaults (off).
@@ -34,38 +34,24 @@ function _cots_runtime_params(factor_value)::COTSMod.COTSParams
     return COTSMod.COTSParams(; kwargs...)
 end
 
-# Convert a factor value to the type COTSMod expects, from the factor's `ptype`
+"""
+Declared kind of each COTS parameter (`:real`, `:bool`, `:integer`, ...), by name.
+"""
+const COTS_PARAM_KINDS = Dict{Symbol,Symbol}(s.name => s.kind for s in COTS_PARAM_SPECS)
+
+# Convert a factor value to the type COTSMod expects, from the factor's declared kind
 function _cots_param_value(factor::Symbol, val)
-    ptype = getproperty(COTS_FACTOR_SPECS, factor).ptype
-    ptype == "unordered categorical" && return val == 1
-    ptype == "ordered discrete" && return round(Int, val)
+    kind = COTS_PARAM_KINDS[factor]
+    kind in (:bool, :categorical) && return val == 1
+    kind == :integer && return round(Int, val)
     return Float64(val)
-end
-
-"""
-    cots_inputs(domain::Domain)::CotsInputs
-
-The optional COTS inputs of `domain`. Domain types that do not carry any (e.g. ReefMod)
-have none; `ADRIADomain` returns those loaded from its data package.
-"""
-cots_inputs(::Domain)::CotsInputs = CotsInputs()
-
-"""
-    cots_connectivity(domain::Domain)
-
-The source-to-sink connectivity used for COTS larval dispersal: the data package's
-`cots_connectivity/` when it has one (see `CotsInputs`), else the coral connectivity.
-"""
-function cots_connectivity(domain::Domain)
-    conn = cots_inputs(domain).conn
-    return isnothing(conn) ? domain.conn : conn
 end
 
 """
     check_cots_settings(inputs::CotsInputs, separated::Bool, conn_mode::Integer, outbreak_production::Real)
 
-Throw an `ErrorException` when a scenario with COTS on asks for something the domain's
-`inputs` cannot supply. Call this for COTS-on scenarios only.
+Throw an `ErrorException` when a scenario asks for something the domain's
+`inputs` cannot supply.
 """
 function check_cots_settings(
     inputs::CotsInputs, separated::Bool, conn_mode::Integer, outbreak_production::Real
@@ -87,8 +73,7 @@ end
     CotsSubmodel()
 
 The crown-of-thorns starfish (COTS) model of COTSMod.jl as an `ADRIAinterfaces.Submodel`.
-Every domain runs it implicitly, before the submodels attached to the domain: it takes part
-in a scenario when the scenario sets `cots_on` = 1 (`active`). Its factors are
+Attach it with `attach!`; it then runs in every scenario of the domain. Its factors are
 `COTS_PARAM_SPECS`, its inputs those of the data package (`CotsInputs`), and its logs the
 `pop` and `condition` logs of the `cots` group (`cots_group_log_specs`).
 
@@ -101,7 +86,6 @@ ADRIAinterfaces.submodel_name(::CotsSubmodel)::Symbol = COTS_LOG_GROUP
 ADRIAinterfaces.phases(::CotsSubmodel)::Tuple = (ADRIAinterfaces.AfterDisturbances(),)
 ADRIAinterfaces.parameters(::CotsSubmodel)::Vector{ADRIAinterfaces.ParamSpec} =
     COTS_PARAM_SPECS
-ADRIAinterfaces.active(::CotsSubmodel, params::NamedTuple)::Bool = params.cots_on == 1
 
 """
     ADRIAinterfaces.load_inputs(::CotsSubmodel, dpkg_path, info)
@@ -117,13 +101,11 @@ end
 """
     ADRIAinterfaces.validate(::CotsSubmodel, inputs::CotsInputs, scens)::Nothing
 
-Check every COTS-on scenario in `scens` against the `inputs` the domain provides (see
+Check every scenario in `scens` against the `inputs` the domain provides (see
 [`check_cots_settings`](@ref)), so a bad setting fails before any scenario runs.
 """
 function ADRIAinterfaces.validate(::CotsSubmodel, inputs::CotsInputs, scens)::Nothing
-    "cots_on" in names(scens) || return nothing
     for (i, row) in enumerate(eachrow(scens))
-        row.cots_on == 1 || continue
         try
             check_cots_settings(
                 inputs,
@@ -155,7 +137,7 @@ end
 
 """
 Per-scenario state of [`CotsSubmodel`](@ref): the COTSMod population of every location, the
-prey map and the settings read from the scenario's `CotsParams` factors.
+prey map and the settings read from the scenario's COTS factors.
 """
 struct CotsState
     models::COTSMod.COTSState
@@ -173,7 +155,7 @@ end
 """
     ADRIAinterfaces.init_state(::CotsSubmodel, ctx, params::NamedTuple, rng)::CotsState
 
-Initialise the COTS state for one scenario from its `CotsParams` factors (`params`).
+Initialise the COTS state for one scenario from its COTS factors (`params`).
 """
 function ADRIAinterfaces.init_state(
     ::CotsSubmodel, ctx::ADRIAinterfaces.SubmodelContext{CotsInputs}, params::NamedTuple,

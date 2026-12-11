@@ -126,26 +126,20 @@ function _low_dhw_bleaching_calib_overrides(calib_dataset::Dataset)::Dict{String
 end
 
 """
-    _cots_calib_overrides(calib_dataset::Dataset)::Dict{String,Float64}
+    _check_no_cots_calibration(calib_dataset::Dataset)::Nothing
 
-Read calibrated COTS values from a NetCDF dataset and return a Dict mapping `CotsParams`
-field names to their calibrated values. A file without a `cots` variable returns an empty
-Dict, so the defaults (COTS off) stand. Values are looked up by their `cots_param` label.
+Throw an `ArgumentError` if the calibration dataset holds a `cots` variable. COTS values are
+no longer read from calibration files: set them with the `overrides` of `attach!`.
 """
-function _cots_calib_overrides(calib_dataset::Dataset)::Dict{String,Float64}
-    overrides = Dict{String,Float64}()
-    :cots in keys(calib_dataset.cubes) || return overrides
-
-    cp = calib_dataset["cots"]
-    p_names = string.(collect(DimensionalData.lookup(cp, :cots_param)))
-    vals = Array(cp)
-
-    for fn in string.(fieldnames(CotsParams))
-        idx = findfirst(==(fn), p_names)
-        isnothing(idx) || (overrides[fn] = vals[idx])
-    end
-
-    return overrides
+function _check_no_cots_calibration(calib_dataset::Dataset)::Nothing
+    :cots in keys(calib_dataset.cubes) && throw(
+        ArgumentError(
+            "The calibration file holds a `cots` variable, which is no longer read. " *
+            "COTS is attached to a domain with `attach!` and its calibrated values are " *
+            "given as `overrides`, e.g. `attach!(domain, submodel; overrides=Dict(...))`"
+        )
+    )
+    return nothing
 end
 
 """
@@ -162,15 +156,15 @@ Base.@kwdef struct CalibOverrides
     growth_accel::Dict{String,Float64} = Dict{String,Float64}()
     depth_atten::Dict{String,Float64} = Dict{String,Float64}()
     low_dhw::Dict{String,Float64} = Dict{String,Float64}()
-    cots::Dict{String,Float64} = Dict{String,Float64}()
     calibrated::Bool = false
 end
 
 """
     load_calib_overrides(calib_params_fn::String)::CalibOverrides
 
-Read the calibrated `Coral`, `GrowthAcceleration`, `DepthAttenuation`, `LowDHWBleaching` and
-`CotsParams` factor values from a CoralBlox calibration NetCDF. If `calib_params_fn` is empty
+Read the calibrated `Coral`, `GrowthAcceleration`, `DepthAttenuation` and `LowDHWBleaching`
+factor values from a CoralBlox calibration NetCDF. Throws an `ArgumentError` if the file holds
+a `cots` variable (see `_check_no_cots_calibration`). If `calib_params_fn` is empty
 or not an existing file, no values are overridden (ADRIA defaults).
 """
 function load_calib_overrides(calib_params_fn::String)::CalibOverrides
@@ -180,13 +174,13 @@ function load_calib_overrides(calib_params_fn::String)::CalibOverrides
 
     @info "Loading calibrated coral parameters from $(calib_params_fn)"
     nc_ds = _open_dataset(calib_params_fn)
+    _check_no_cots_calibration(nc_ds)
 
     return CalibOverrides(;
         coral=_coral_calib_overrides(nc_ds),
         growth_accel=_growth_accel_calib_overrides(nc_ds),
         depth_atten=_depth_attenuation_calib_overrides(nc_ds),
         low_dhw=_low_dhw_bleaching_calib_overrides(nc_ds),
-        cots=_cots_calib_overrides(nc_ds),
         calibrated=true
     )
 end
@@ -194,8 +188,8 @@ end
 """
     load_calib_params(calib_params_fn::String)
 
-Build the `Coral`, `GrowthAcceleration`, `DepthAttenuation`, `LowDHWBleaching` and
-`CotsParams` component instances.
+Build the `Coral`, `GrowthAcceleration`, `DepthAttenuation` and `LowDHWBleaching`
+component instances.
 
 If `calib_params_fn` points to an existing CoralBlox calibration NetCDF, its parameter
 values are applied as overrides; otherwise the ADRIA defaults are used.
@@ -204,9 +198,8 @@ Domains do not use these instances (their parameter table is built directly from
 [`load_calib_overrides`](@ref)); this is for working with the component structs.
 
 # Returns
-NamedTuple with fields `coral`, `growth_accel`, `depth_atten`, `low_dhw` and `cots`, holding
-the `Coral`, `GrowthAcceleration`, `DepthAttenuation`, `LowDHWBleaching` and `CotsParams`
-instances.
+NamedTuple with fields `coral`, `growth_accel`, `depth_atten` and `low_dhw`, holding
+the `Coral`, `GrowthAcceleration`, `DepthAttenuation` and `LowDHWBleaching` instances.
 """
 function load_calib_params(calib_params_fn::String)
     if isempty(calib_params_fn) || !isfile(calib_params_fn)
@@ -214,8 +207,7 @@ function load_calib_params(calib_params_fn::String)
             coral=Coral(),
             growth_accel=GrowthAcceleration(),
             depth_atten=DepthAttenuation(),
-            low_dhw=LowDHWBleaching(),
-            cots=CotsParams()
+            low_dhw=LowDHWBleaching()
         )
     end
 
@@ -224,7 +216,6 @@ function load_calib_params(calib_params_fn::String)
         coral=create_coral_instance(; overrides=o.coral),
         growth_accel=create_growth_acceleration_instance(; overrides=o.growth_accel),
         depth_atten=create_depth_attenuation_instance(; overrides=o.depth_atten),
-        low_dhw=create_low_dhw_bleaching_instance(; overrides=o.low_dhw),
-        cots=create_cots_params_instance(; overrides=o.cots)
+        low_dhw=create_low_dhw_bleaching_instance(; overrides=o.low_dhw)
     )
 end

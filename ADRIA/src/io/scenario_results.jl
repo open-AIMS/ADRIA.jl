@@ -85,7 +85,7 @@ function _collect_scenario_results(
         CAq_log=CAq_vals,
         coral_dhw_log=dhw_vals,
         coral_cover_log=cover_vals,
-        submodel_logs=_cots_log_results(domain, result_set)
+        submodel_logs=_submodel_log_results(result_set)
     )
 end
 
@@ -171,25 +171,17 @@ function _chunk_cap_by_bytes(total::Int, largest::Int)::Int
 end
 
 """
-    _cots_log_results(domain::Domain, result_set)::NamedTuple
+    _submodel_log_results(result_set)::NamedTuple
 
-The COTS logs of a model run as Float32 arrays, grouped by submodel and named as in the
-result set: `(cots = (pop = ..., condition = ...),)` (see `COTS_LOG_NAMES`). Zeros for a
-scenario that has COTS off.
-
-This is the `submodel_logs` entry of the collected scenario results, which is written to
-the result store. The `submodel_logs` that `run_model` returns hold the log buffers of
-every active submodel (see [`_submodel_logs`](@ref)); those of attached submodels are
-not stored yet.
+The submodel logs of a model run as Float32 arrays, grouped by submodel and named as in the
+result set: `(name = (log = array, ...), ...)`. This is the `submodel_logs` entry of the
+collected scenario results, which is written to the result store. It holds the log buffers
+`run_model` returns (see [`_submodel_logs`](@ref)), so it matches `_submodel_log_specs`.
 """
-function _cots_log_results(domain::Domain, result_set)::NamedTuple
-    logs = get(result_set.submodel_logs, COTS_LOG_GROUP, nothing)
-    if isnothing(logs)
-        logs = ADRIAinterfaces.alloc_logs(cots_group_log_specs(domain))
-    end
-
-    return (;
-        COTS_LOG_GROUP => (pop=Float32.(logs.pop), condition=Float32.(logs.condition))
+function _submodel_log_results(result_set)::NamedTuple
+    logs = result_set.submodel_logs
+    return NamedTuple{keys(logs)}(
+        Tuple(map(arr -> Float32.(arr), bufs) for bufs in values(logs))
     )
 end
 

@@ -154,7 +154,7 @@ function run_scenarios(
     # Fail before running anything if a scenario needs inputs the domain lacks
     _validate_submodels(dom, scens)
     # `prepare` once per run; the caches are shared read-only by all scenarios and threads
-    submodel_caches = _prepare_submodels(dom, scens)
+    submodel_caches = _prepare_submodels(dom)
 
     # Sort RCPs so the dataframe order match the output filepath
     RCP = sort(RCP)
@@ -178,7 +178,7 @@ function run_scenarios(
     # Cap the chunk size so that the per-thread batch buffers stay within a working budget
     # and every Zarr chunk file stays below the 2 GB limit enforced by BloscCompressor
     # (see `_max_chunk_by_size`).
-    sub_specs = _submodel_log_specs(dom, scens)
+    sub_specs = _submodel_log_specs(dom)
     _max_chunk_by_size::Int = _max_chunk_by_size_for(dom, sub_specs)
 
     env_chunk = parse(Int, get(ENV, "ADRIA_CHUNK_SIZE", "0"))
@@ -548,7 +548,7 @@ function run_model(
     if isnothing(submodel_caches)
         scen_row = DataFrame(permutedims(Vector(param_set.data)), factor_names)
         _validate_submodels(domain, scen_row)
-        submodel_caches = _prepare_submodels(domain, scen_row)
+        submodel_caches = _prepare_submodels(domain)
     end
 
     rng = set_random_seed(param_set; excluded=_submodel_seed_excluded(domain))

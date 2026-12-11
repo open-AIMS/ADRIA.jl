@@ -293,20 +293,19 @@ function _logspec_from_store(group::Zarr.ZGroup, name::Symbol)::LogSpec
 end
 
 """
-    _submodel_log_specs(
-        domain::Domain, scen_spec::DataFrame
-    )::Vector{Pair{Symbol,Vector{LogSpec}}}
+    _submodel_log_specs(domain::Domain)::Vector{Pair{Symbol,Vector{LogSpec}}}
 
-The submodel logs a run needs, as `submodel name => LogSpecs` with the log names used in the
-result set: today the COTS logs (group `cots`, logs `pop` and `condition`, see
-[`cots_group_log_specs`](@ref)), when at least one scenario has `cots_on = 1`.
+The submodel logs a run needs, as `submodel name => LogSpecs` (the `log_specs` of each
+attached submodel that declares any), in attach order. The log names are those of the
+specs, as used in the result set.
 """
-function _submodel_log_specs(
-    domain::Domain, scen_spec::DataFrame
-)::Vector{Pair{Symbol,Vector{LogSpec}}}
-    log_cots = _any_cots_on(scen_spec)
-    return log_cots ? [COTS_LOG_GROUP => cots_group_log_specs(domain)] :
-           Pair{Symbol,Vector{LogSpec}}[]
+function _submodel_log_specs(domain::Domain)::Vector{Pair{Symbol,Vector{LogSpec}}}
+    specs = Pair{Symbol,Vector{LogSpec}}[]
+    for a in attached_submodels(domain)
+        s = ADRIAinterfaces.log_specs(a.model, _submodel_context(domain, a))
+        isempty(s) || push!(specs, ADRIAinterfaces.submodel_name(a.model) => s)
+    end
+    return specs
 end
 
 """
@@ -326,11 +325,11 @@ of submodels.
 - `batch_size` : chunk size along the scenarios dimension; set to the write batch size so
   that each batch write lands in exactly one chunk file per array.
 - `sub_specs` : `LogSpec`s of the submodel logs to create, by submodel name, e.g.
-  `[:cots => cots_group_log_specs(domain)]`. Each submodel's logs are created in a subgroup
+  `_submodel_log_specs(domain)`. Each submodel's logs are created in a subgroup
   of the log group named after the submodel. They are returned as a `NamedTuple` of
   `NamedTuple`s of Zarr arrays (empty when there are none) in the last position.
-- `sub_fill` : fill value of the submodel logs (zero; `combine_results` uses `NaN` when
-  a source lacks a log, so those scenarios are told apart from model-off zeros).
+- `sub_fill` : fill value of the submodel logs (`NaN`: a scenario that did not run the
+  model, as in a merged set whose source lacks it, is told apart from a zero value).
 
 Note: This setup relies on hardcoded values for number of species represented and deployed
 via coral aquaculture.
@@ -340,7 +339,7 @@ function setup_logs(
     sub_specs::AbstractVector{<:Pair{Symbol,<:AbstractVector{LogSpec}}}=Pair{
         Symbol,Vector{LogSpec}
     }[],
-    sub_fill::Float32=Float32(0)
+    sub_fill::Float32=Float32(NaN)
 )
     # Set up logs for location ranks, coral aquaculture/fog log
     zgroup(z_store, LOG_GRP)
@@ -576,7 +575,7 @@ function setup_result_store!(domain::Domain, scen_spec::DataFrame, batch_size::I
     input_loc::String = joinpath(z_store.folder, INPUTS)
     input_dims::Tuple{Int64,Int64} = size(scen_spec)
     attrs::Dict = scenario_attributes(domain, scen_spec)
-    attrs[:provenance] = _provenance_record(domain, scen_spec)
+    attrs[:provenance] = _provenance_record(domain)
 
     # Write a copy of spatial data to the result set
     mkdir(joinpath(log_location, SPATIAL_DATA))

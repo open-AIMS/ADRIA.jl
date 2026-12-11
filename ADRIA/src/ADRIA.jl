@@ -255,7 +255,7 @@ end
             update!(_store, _ms)
             update_params!(_store, first(eachrow(param_table(_store))))
             component_params(_store, CAqCriteriaWeights)
-            component_params(_store, [Coral, CotsParams])
+            component_params(_store, [Coral, LowDHWBleaching])
         catch err
             _wl_model_err = err
         end
