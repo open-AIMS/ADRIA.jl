@@ -151,8 +151,7 @@ function run_scenarios(
     # Initialize ADRIA configuration options
     setup()
 
-    # Fail before running anything if a COTS scenario needs inputs the domain lacks
-    validate_cots_settings(dom, scens)
+    # Fail before running anything if a scenario needs inputs the domain lacks
     _validate_submodels(dom, scens)
     # `prepare` once per run; the caches are shared read-only by all scenarios and threads
     submodel_caches = _prepare_submodels(dom)
@@ -544,9 +543,9 @@ function run_model(
     n_groups::Int64 = domain.coral_growth.n_groups
     n_sizes::Int64 = domain.coral_growth.n_sizes
 
-    # Submodels attached to the domain (none by default). Called directly (not through
-    # `run_scenarios`), validate and prepare in-line, like `sim_cache`.
-    if isnothing(submodel_caches) && !isempty(attached_submodels(domain))
+    # Submodels of the run: COTS and those attached to the domain. Called directly (not
+    # through `run_scenarios`), validate and prepare in-line, like `sim_cache`.
+    if isnothing(submodel_caches)
         _validate_submodels(
             domain, DataFrame(permutedims(Vector(param_set.data)), factor_names)
         )
@@ -1025,19 +1024,14 @@ function run_model(
     _recruitment_col_sum_2d = reshape(_recruitment_col_sum, 1, n_locs)
     _permuted_buf = zeros(n_sizes, n_groups, n_locs)
 
-    # Optional submodels attached to the domain (ADRIAinterfaces); `()` when none
+    # Submodels of the run (ADRIAinterfaces): COTS, if on, then those attached to the
+    # domain; `()` when none is active
     submodel_slots = _init_submodels(domain, param_set, factor_names, submodel_caches, rng)
     has_submodels = !isempty(submodel_slots)
 
     # Per-cell cover before the submodel phase, to enforce decrease-only; empty (no
     # allocation of note, same type) when nothing is attached
     submodel_cover_before = zeros(has_submodels ? size(C_cover_t) : (0, 0, 0))
-
-    # COTS submodel (COTSMod.jl), run only when the scenario sets `cots_on` = 1
-    cots = param_set[At("cots_on")] == 1 ? CotsRun(domain, param_set, rng) : nothing
-    # COTS densities (timesteps x 3 age classes x locations, COTS ha^-1) and body condition
-    Ycots = zeros(tf, 3, n_locs)
-    Ycots_bc = zeros(tf, n_locs)
 
     # State used by the growth phase (arrays are mutated in place by `_grow_corals!`)
     growth_state = (;
@@ -1291,11 +1285,6 @@ function run_model(
             eff_dhw_t, tstep
         )
 
-        _step_cots!(
-            cots, Ycots, Ycots_bc, C_cover_t, tstep,
-            Int64(domain.env_layer_md.timeframe[tstep])
-        )
-
         if has_submodels
             _step_submodel_hooks!(
                 submodel_slots, submodel_cover_before, C_cover_t, dhw_t, vec_abs_k, tstep,
@@ -1356,8 +1345,6 @@ function run_model(
         coral_dhw_log=collated_dhw_tol_log,
         coral_cover_log=collated_cover_log,
         coral_dhw_final=copy(c_mean_t),
-        cots_log=Ycots,
-        cots_condition_log=Ycots_bc,
         submodel_logs=_submodel_logs(submodel_slots)
     )
 end

@@ -1,11 +1,12 @@
-# Plumbing that lets the run loop call the hooks of ADRIAinterfaces on the submodels attached
-# to a domain. Interim: there is no public attach API yet (see `_attach_submodel!`), and
-# COTS does not go through this path. With no submodel attached, none of this runs and the
-# run is unchanged (no extra RNG draws, no extra allocations).
+# Plumbing that lets the run loop call the hooks of ADRIAinterfaces on the submodels of a
+# domain: the implicit COTS submodel, then those attached to the domain. Interim: there is
+# no public attach API yet (see `_attach_submodel!`). With COTS off and no submodel
+# attached, nothing runs and the run is unchanged (no extra RNG draws, no extra allocations).
 
 using TOML: TOML
 using ADRIAinterfaces: ADRIAinterfaces
 using ADRIAinterfaces: Submodel, SubmodelContext, CoralStepView, AfterDisturbances, LogSpec
+using ADRIAinterfaces: DomainInfo
 
 """
     AttachedSubmodel(model::Submodel, inputs)
@@ -27,8 +28,8 @@ attached_submodels(domain::Domain)::Vector{AttachedSubmodel} = domain.spec_store
 
 """
 Names a submodel may not have: its name is the group its logs are stored and loaded under
-(`rs.logs.<name>`). `core` is kept for the core logs; `cots` is the group of the built-in
-COTS logs, until COTS is attached like any other submodel.
+(`rs.logs.<name>`). `core` is kept for the core logs; `cots` is the group of the logs
+of the built-in COTS submodel (`CotsSubmodel`).
 """
 const RESERVED_SUBMODEL_NAMES = (:core, :cots)
 
@@ -84,16 +85,45 @@ function _check_submodel_name(domain::Domain, model::Submodel)::Symbol
 end
 
 """
+    _run_submodels(domain::Domain)::Vector{AttachedSubmodel}
+
+The submodels a run steps, in order: the COTS submodel, which every domain runs implicitly
+(see [`CotsSubmodel`](@ref); it is active in the scenarios with `cots_on` = 1 only),
+followed by the submodels attached to `domain`. Interim: COTS is run implicitly rather than
+attached, until the COTS switch (stage 3b-ii).
+"""
+function _run_submodels(domain::Domain)::Vector{AttachedSubmodel}
+    return AttachedSubmodel[
+        AttachedSubmodel(CotsSubmodel(), cots_inputs(domain)),
+        attached_submodels(domain)...
+    ]
+end
+
+"""
+    _domain_info(domain::Domain)::DomainInfo
+
+What `load_inputs` may know about `domain`: its location ids (domain order) and timeframe.
+"""
+function _domain_info(domain::Domain)::DomainInfo
+    return DomainInfo(
+        String.(domain.loc_ids), Vector{Int}(domain.env_layer_md.timeframe)
+    )
+end
+
+"""
     _attach_submodel!(domain::Domain, model::Submodel)::Domain
 
 Interim mechanism (not the final attach API): attach `model` to `domain` after the
-already attached submodels. Calls `ADRIAinterfaces.load_inputs(model, dpkg_path)` once.
+already attached submodels. Calls `ADRIAinterfaces.load_inputs(model, dpkg_path, info)` once,
+with the domain's location ids and timeframe as `info` (see [`_domain_info`](@ref)).
 Attached submodels are copied with the domain's `SpecStore` (`copy`/`deepcopy`). The model's
 name must be valid and unique, and not reserved: see [`_check_submodel_name`](@ref).
 """
 function _attach_submodel!(domain::Domain, model::Submodel)::Domain
     _check_submodel_name(domain, model)
-    inputs = ADRIAinterfaces.load_inputs(model, String(domain.env_layer_md.dpkg_path))
+    inputs = ADRIAinterfaces.load_inputs(
+        model, String(domain.env_layer_md.dpkg_path), _domain_info(domain)
+    )
     push!(domain.spec_store.submodels, AttachedSubmodel(model, inputs))
     return domain
 end
@@ -114,6 +144,7 @@ function _submodel_context(domain::Domain, a::AttachedSubmodel)
         Vector{Int}(domain.env_layer_md.timeframe),
         functional_group_names(),
         loc_k_area(domain),
+        Float64.(location_k(domain)),
         domain.conn.data,
         a.inputs,
         nothing
@@ -123,10 +154,11 @@ end
 """
     _validate_submodels(domain::Domain, scens::DataFrame)::Nothing
 
-Call `validate` of each attached submodel (once per run, before any scenario runs).
+Call `validate` of each submodel of the run, COTS included (once per run, before any
+scenario runs).
 """
 function _validate_submodels(domain::Domain, scens::DataFrame)::Nothing
-    for a in attached_submodels(domain)
+    for a in _run_submodels(domain)
         ADRIAinterfaces.validate(a.model, a.inputs, scens)
     end
     return nothing
@@ -135,13 +167,13 @@ end
 """
     _prepare_submodels(domain::Domain)::Vector{Any}
 
-Call `prepare` of each attached submodel (once per run). The caches are shared, read-only,
+Call `prepare` of each submodel of the run, COTS included (once per run). The caches are shared, read-only,
 by all scenarios and threads.
 """
 function _prepare_submodels(domain::Domain)::Vector{Any}
     return Any[
         ADRIAinterfaces.prepare(a.model, _submodel_context(domain, a))
-        for a in attached_submodels(domain)
+        for a in _run_submodels(domain)
     ]
 end
 
@@ -178,7 +210,7 @@ end
 """
     _init_submodels(domain, param_set, factor_names, caches, rng)::Tuple
 
-Per scenario: for each attached submodel that is `active` for this scenario, build its
+Per scenario: for each submodel of the run (see [`_run_submodels`](@ref)) that is `active` for this scenario, build its
 context, allocate its logs and call `init_state`. Returns a tuple of slots (empty when
 nothing is attached, which costs nothing).
 """
@@ -186,8 +218,7 @@ function _init_submodels(
     domain::Domain, param_set::YAXArray, factor_names, caches::Union{Nothing,Vector{Any}},
     rng
 )::Tuple
-    subs = attached_submodels(domain)
-    isempty(subs) && return ()
+    subs = _run_submodels(domain)
     slots = []
     for (i, a) in enumerate(subs)
         params = _submodel_params(a.model, param_set, factor_names)
@@ -222,9 +253,9 @@ end
     _submodel_logs(slots::Tuple)::NamedTuple
 
 Logs of the active submodels of a run that have any, grouped by submodel name:
-`(name = (log = buffer, ...), ...)`. Returned by `run_model` as `submodel_logs`; not to be
-confused with the `submodel_logs` of the collected scenario results (the COTS logs written
-to the result store, see `_cots_log_results`).
+`(name = (log = buffer, ...), ...)`, the COTS logs (`cots`) first. Returned by `run_model`
+as `submodel_logs`. The `submodel_logs` of the collected scenario results are the logs
+written to the result store, today those of COTS only (see `_cots_log_results`).
 """
 function _submodel_logs(slots::Tuple)::NamedTuple
     logging = filter(s -> !isempty(s.bufs), collect(Any, slots))

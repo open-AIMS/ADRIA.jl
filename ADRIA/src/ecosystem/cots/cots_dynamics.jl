@@ -6,13 +6,23 @@
 
 """
     cots_runtime_params(param_set::YAXArray)::COTSMod.COTSParams
+    cots_runtime_params(params::NamedTuple)::COTSMod.COTSParams
 
 Build COTSMod's runtime parameters from a scenario's `CotsParams` factors, following
-`COTS_PARAM_MAP`. Mechanisms that are not exposed as factors keep COTSMod's defaults (off).
+`COTS_PARAM_MAP`: from the scenario's parameter set, or from the factor values the run loop
+hands to the submodel (`parameters`, by name). Mechanisms that are not exposed as factors
+keep COTSMod's defaults (off).
 """
 function cots_runtime_params(param_set::YAXArray)::COTSMod.COTSParams
+    return _cots_runtime_params(factor -> param_set[At(String(factor))])
+end
+function cots_runtime_params(params::NamedTuple)::COTSMod.COTSParams
+    return _cots_runtime_params(factor -> getproperty(params, factor))
+end
+
+function _cots_runtime_params(factor_value)::COTSMod.COTSParams
     kwargs = (
-        field => _cots_param_value(factor, param_set[At(String(factor))])
+        field => _cots_param_value(factor, factor_value(factor))
         for (factor, field) in pairs(COTS_PARAM_MAP)
     )
     return COTSMod.COTSParams(; kwargs...)
@@ -68,14 +78,39 @@ function check_cots_settings(
 end
 
 """
-    validate_cots_settings(domain::Domain, scens::DataFrame)::Nothing
+    CotsSubmodel()
 
-Check every COTS-on scenario in `scens` against the inputs `domain` provides (see
+The crown-of-thorns starfish (COTS) model of COTSMod.jl as an `ADRIAinterfaces.Submodel`.
+Every domain runs it implicitly, before the submodels attached to the domain: it takes part
+in a scenario when the scenario sets `cots_on` = 1 (`active`). Its factors are
+`COTS_PARAM_SPECS`, its inputs those of the data package (`CotsInputs`), and its logs the
+`pop` and `condition` logs of the `cots` group (`cots_group_log_specs`).
+
+COTS acts at the `AfterDisturbances` phase: grazing reduces coral cover, then larvae
+disperse between locations and arrive from outside the domain.
+"""
+struct CotsSubmodel <: ADRIAinterfaces.Submodel end
+
+ADRIAinterfaces.submodel_name(::CotsSubmodel)::Symbol = COTS_LOG_GROUP
+ADRIAinterfaces.phases(::CotsSubmodel)::Tuple = (ADRIAinterfaces.AfterDisturbances(),)
+ADRIAinterfaces.parameters(::CotsSubmodel)::Vector{ADRIAinterfaces.ParamSpec} =
+    COTS_PARAM_SPECS
+ADRIAinterfaces.active(::CotsSubmodel, params::NamedTuple)::Bool = params.cots_on == 1
+
+function ADRIAinterfaces.load_inputs(
+    ::CotsSubmodel, dpkg_path::AbstractString, info::ADRIAinterfaces.DomainInfo
+)::CotsInputs
+    return load_cots_inputs(String(dpkg_path), info.loc_ids, info.timeframe)
+end
+
+"""
+    ADRIAinterfaces.validate(::CotsSubmodel, inputs::CotsInputs, scens)::Nothing
+
+Check every COTS-on scenario in `scens` against the `inputs` the domain provides (see
 [`check_cots_settings`](@ref)), so a bad setting fails before any scenario runs.
 """
-function validate_cots_settings(domain::Domain, scens::DataFrame)::Nothing
+function ADRIAinterfaces.validate(::CotsSubmodel, inputs::CotsInputs, scens)::Nothing
     "cots_on" in names(scens) || return nothing
-    inputs = cots_inputs(domain)
     for (i, row) in enumerate(eachrow(scens))
         row.cots_on == 1 || continue
         try
@@ -94,12 +129,24 @@ function validate_cots_settings(domain::Domain, scens::DataFrame)::Nothing
 end
 
 """
-Per-scenario COTS state and settings for `run_model`: the COTSMod population of every
-location, the prey map and the settings read from the scenario's `CotsParams` factors.
-Scenarios with COTS off use `nothing` in its place, for which [`cots_step!`](@ref) and
-[`log_cots!`](@ref) do nothing.
+    ADRIAinterfaces.prepare(::CotsSubmodel, ctx)::SparseMatrixCSC{Float64,Int64}
+
+The source-to-sink connectivity used for COTS larval dispersal as a sparse matrix, built
+once per run and shared by all scenarios: the data package's `cots_connectivity/` when it
+has one (see `CotsInputs`), else the coral connectivity.
 """
-struct CotsRun
+function ADRIAinterfaces.prepare(
+    ::CotsSubmodel, ctx::ADRIAinterfaces.SubmodelContext{CotsInputs}
+)::SparseMatrixCSC{Float64,Int64}
+    conn = ctx.inputs.conn
+    return sparse(isnothing(conn) ? ctx.connectivity : conn.data)
+end
+
+"""
+Per-scenario state of [`CotsSubmodel`](@ref): the COTSMod population of every location, the
+prey map and the settings read from the scenario's `CotsParams` factors.
+"""
+struct CotsState
     models::COTSMod.COTSState
     prey_map::COTSMod.COTSPreyMap
     conn::SparseMatrixCSC{Float64,Int64}
@@ -113,22 +160,24 @@ struct CotsRun
 end
 
 """
-    CotsRun(domain::Domain, param_set::YAXArray, rng::AbstractRNG)
+    ADRIAinterfaces.init_state(::CotsSubmodel, ctx, params::NamedTuple, rng)::CotsState
 
-Initialise the COTS state for one scenario.
+Initialise the COTS state for one scenario from its `CotsParams` factors (`params`).
 """
-function CotsRun(domain::Domain, param_set::YAXArray, rng::AbstractRNG)::CotsRun
-    n_locs = domain.coral_growth.n_locs
-    inputs = cots_inputs(domain)
-    separated::Bool = param_set[At("cots_separated_recruitment")] == 1
-    conn_mode = round(Int64, param_set[At("cots_larval_conn_mode")])
-    outbreak_production::Float64 = param_set[At("cots_external_outbreak_production")]
+function ADRIAinterfaces.init_state(
+    ::CotsSubmodel, ctx::ADRIAinterfaces.SubmodelContext{CotsInputs}, params::NamedTuple,
+    rng::AbstractRNG
+)::CotsState
+    inputs = ctx.inputs
+    separated::Bool = params.cots_separated_recruitment == 1
+    conn_mode = round(Int64, params.cots_larval_conn_mode)
+    outbreak_production::Float64 = params.cots_external_outbreak_production
     check_cots_settings(inputs, separated, conn_mode, outbreak_production)
 
-    models = COTSMod.initialize_cots(n_locs, cots_runtime_params(param_set); rng=rng)
+    models = COTSMod.initialize_cots(ctx.n_locs, cots_runtime_params(params); rng=rng)
     if !isnothing(inputs.initial_state)
         COTSMod.set_cots_state!(
-            models, param_set[At("cots_initial_state_scale")] .* inputs.initial_state
+            models, params.cots_initial_state_scale .* inputs.initial_state
         )
     end
 
@@ -140,35 +189,62 @@ function CotsRun(domain::Domain, param_set::YAXArray, rng::AbstractRNG)::CotsRun
         nothing
     # Per-capita grazing converts adults per hectare into habitable-cover fractions
     habitable_fraction =
-        param_set[At("cots_per_capita_consumption")] == 1 ?
-        Float64.(location_k(domain)) : nothing
+        params.cots_per_capita_consumption == 1 ? copy(ctx.habitable_fraction) : nothing
 
-    return CotsRun(
+    return CotsState(
         models,
         # Fast prey: the three Acropora groups; slow prey: the two massive groups
         COTSMod.COTSPreyMap([1, 2, 3], [4, 5]),
-        sparse(cots_connectivity(domain).data),
+        ctx.cache,
         inputs,
         separated,
         conn_mode,
-        round(Int64, param_set[At("cots_larval_conn_seed")]),
+        round(Int64, params.cots_larval_conn_seed),
         outbreak_production,
         mean_reef_conn,
         habitable_fraction
     )
 end
 
+function ADRIAinterfaces.log_specs(
+    ::CotsSubmodel, ctx::ADRIAinterfaces.SubmodelContext
+)::Vector{ADRIAinterfaces.LogSpec}
+    return cots_group_log_specs(ctx.tf, ctx.n_locs)
+end
+
+function ADRIAinterfaces.step!(
+    ::CotsSubmodel, ::ADRIAinterfaces.AfterDisturbances, state::CotsState,
+    ::ADRIAinterfaces.SubmodelContext, view::ADRIAinterfaces.CoralStepView, tstep::Int,
+    year::Int
+)::Nothing
+    return cots_step!(state, ADRIAinterfaces.cover(view), tstep, year)
+end
+
 """
-    cots_step!(cots, coral_cover, tstep::Int64, year::Int64)
+    ADRIAinterfaces.record!(::CotsSubmodel, bufs, state::CotsState, tstep::Int)::Nothing
+
+Record each location's COTS densities (`bufs.pop`, timesteps x 3 x locations) and body
+condition (`bufs.condition`, timesteps x locations) for `tstep`.
+"""
+function ADRIAinterfaces.record!(
+    ::CotsSubmodel, bufs::NamedTuple, state::CotsState, tstep::Int
+)::Nothing
+    for (loc, model) in enumerate(state.models)
+        bufs.pop[tstep, :, loc] .= model.N
+        bufs.condition[tstep, loc] = model.body_condition
+    end
+    return nothing
+end
+
+"""
+    cots_step!(cots::CotsState, coral_cover, tstep::Int64, year::Int64)
 
 Advance COTS one year: grazing on `coral_cover` (groups x sizes x locations), then larval
 dispersal between locations and larvae arriving from outside the domain. `tstep` is the
-timestep index and `year` its calendar year. Does nothing when `cots` is `nothing`.
+timestep index and `year` its calendar year.
 """
-cots_step!(::Nothing, coral_cover, tstep::Int64, year::Int64) = nothing
-
 function cots_step!(
-    cots::CotsRun, coral_cover::AbstractArray{Float64,3}, tstep::Int64, year::Int64
+    cots::CotsState, coral_cover::AbstractArray{Float64,3}, tstep::Int64, year::Int64
 )::Nothing
     models = cots.models
     forcing = cots.inputs.reef_forcing
@@ -214,34 +290,14 @@ function cots_step!(
 end
 
 """
-    log_cots!(density_log, condition_log, cots, tstep::Int64)
-
-Record each location's COTS densities (`density_log`, timesteps x 3 x locations) and body
-condition (`condition_log`, timesteps x locations) for `tstep`. Does nothing when `cots` is
-`nothing`.
-"""
-log_cots!(density_log, condition_log, ::Nothing, tstep::Int64) = nothing
-
-function log_cots!(
-    density_log::AbstractArray{<:Real,3}, condition_log::AbstractMatrix{<:Real},
-    cots::CotsRun, tstep::Int64
-)::Nothing
-    for (loc, model) in enumerate(cots.models)
-        density_log[tstep, :, loc] .= model.N
-        condition_log[tstep, loc] = model.body_condition
-    end
-    return nothing
-end
-
-"""
     cots_log_specs(tf::Int, n_locs::Int)::Vector{LogSpec}
     cots_log_specs(domain::Domain)::Vector{LogSpec}
 
 The output logs of the COTS submodel, as `LogSpec`s: `cots_pop_log` (COTS density by age
 class, per hectare) and `cots_condition_log` (body condition). In a result set they are
 `rs.logs.cots.pop` and `rs.logs.cots.condition`, stored as `logs/cots/pop` and
-`logs/cots/condition` (see `COTS_LOG_NAMES` and [`cots_group_log_specs`](@ref)). Core
-function until COTS is a submodel that declares its own `log_specs`.
+`logs/cots/condition` (see `COTS_LOG_NAMES` and [`cots_group_log_specs`](@ref)). `CotsSubmodel`
+declares these as its `log_specs`.
 """
 function cots_log_specs(tf::Int, n_locs::Int)::Vector{ADRIAinterfaces.LogSpec}
     return [
@@ -274,18 +330,23 @@ the same mapping.
 const COTS_LOG_NAMES = (cots_pop_log=:pop, cots_condition_log=:condition)
 
 """
+    cots_group_log_specs(tf::Int, n_locs::Int)::Vector{LogSpec}
     cots_group_log_specs(domain::Domain)::Vector{LogSpec}
 
 [`cots_log_specs`](@ref) with the names the logs have in the `cots` group of a result set,
-as given by `COTS_LOG_NAMES` (`pop`, `condition`).
+as given by `COTS_LOG_NAMES` (`pop`, `condition`). These are the logs [`CotsSubmodel`](@ref)
+declares.
 """
-function cots_group_log_specs(domain::Domain)::Vector{ADRIAinterfaces.LogSpec}
+function cots_group_log_specs(tf::Int, n_locs::Int)::Vector{ADRIAinterfaces.LogSpec}
     return [
         ADRIAinterfaces.LogSpec(
             COTS_LOG_NAMES[s.name], s.dims, s.size;
             labels=s.labels, units=s.units, description=s.description
-        ) for s in cots_log_specs(domain)
+        ) for s in cots_log_specs(tf, n_locs)
     ]
+end
+function cots_group_log_specs(domain::Domain)::Vector{ADRIAinterfaces.LogSpec}
+    return cots_group_log_specs(length(timesteps(domain)), domain.coral_growth.n_locs)
 end
 
 """

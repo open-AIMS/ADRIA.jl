@@ -93,6 +93,21 @@ end
     base = ADRIA.run_scenario(dom, row)
     @test base.submodel_logs == (;)
 
+    @testset "COTS runs as a submodel through the hooks" begin
+        # Implicit and first, without being attached; active only with cots_on = 1
+        subs = ADRIA._run_submodels(dom)
+        @test subs[1].model isa ADRIA.CotsSubmodel && length(subs) == 1
+        @test isempty(ADRIA.attached_submodels(dom))
+
+        on = scens[2:2, :]
+        on.cots_on .= 1.0
+        res = ADRIA.run_scenario(dom, on[1, :])
+        @test keys(res.submodel_logs) == (:cots,)
+        @test size(res.submodel_logs.cots.pop) == (tf, 3, dom.coral_growth.n_locs)
+        @test size(res.submodel_logs.cots.condition) == (tf, dom.coral_growth.n_locs)
+        @test any(!=(0.0), res.submodel_logs.cots.pop)
+    end
+
     @testset "submodel names are checked at attach time" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA._attach_submodel!(d2, NamedMock(:one))
@@ -419,7 +434,7 @@ end
         @test st.conn === d2.conn.data
         @inferred ADRIAinterfaces.init_state(m, ctx, (;), Random.Xoshiro(1))
         cov = zeros(ctx.n_groups, ctx.n_sizes, ctx.n_locs)
-        v = ADRIAinterfaces.CoralStepView(cov, zeros(ctx.n_locs), ctx.location_k)
+        v = ADRIAinterfaces.CoralStepView(cov, zeros(ctx.n_locs), ctx.habitable_area)
         step_conn(m, st, ctx, v) = ADRIAinterfaces.step!(
             m, ADRIAinterfaces.AfterDisturbances(), st, ctx, v, 2, 2001
         )
