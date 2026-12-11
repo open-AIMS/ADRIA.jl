@@ -174,8 +174,11 @@ cover unchanged.
 struct _PrecompileSubmodel <: ADRIAinterfaces.Submodel end
 
 ADRIAinterfaces.submodel_name(::_PrecompileSubmodel)::Symbol = :precompile_mock
-ADRIAinterfaces.phases(::_PrecompileSubmodel)::Tuple = (ADRIAinterfaces.AfterDisturbances(),)
-function ADRIAinterfaces.parameters(::_PrecompileSubmodel)::Vector{ADRIAinterfaces.ParamSpec}
+ADRIAinterfaces.phases(::_PrecompileSubmodel)::Tuple =
+    (ADRIAinterfaces.AfterDisturbances(),)
+function ADRIAinterfaces.parameters(
+    ::_PrecompileSubmodel
+)::Vector{ADRIAinterfaces.ParamSpec}
     return [ADRIAinterfaces.ParamSpec(:precompile_mock_p, 1.0, (0.0, 2.0))]
 end
 function ADRIAinterfaces.log_specs(
@@ -184,7 +187,8 @@ function ADRIAinterfaces.log_specs(
     return [ADRIAinterfaces.LogSpec(:calls, [:timesteps], [ctx.tf])]
 end
 function ADRIAinterfaces.step!(
-    ::_PrecompileSubmodel, ::ADRIAinterfaces.AfterDisturbances, state, ::ADRIAinterfaces.SubmodelContext,
+    ::_PrecompileSubmodel, ::ADRIAinterfaces.AfterDisturbances, state,
+    ::ADRIAinterfaces.SubmodelContext,
     ::ADRIAinterfaces.CoralStepView, tstep::Int, year::Int
 )::Nothing
     return nothing

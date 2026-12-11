@@ -200,7 +200,8 @@ end
     ADRIA.update!(dom, part)
     after = ADRIA.model_spec(dom)
     @test after[after.fieldname .== :wave_scenario, :val] == [2.0]
-    @test after[after.fieldname .!= :wave_scenario, :] == before[before.fieldname .!= :wave_scenario, :]
+    @test after[after.fieldname .!= :wave_scenario, :] ==
+        before[before.fieldname .!= :wave_scenario, :]
     @test ADRIA.param_table(dom).wave_scenario == [2.0]
 
     # Full write-back round trips
@@ -325,7 +326,9 @@ end
     @test length(ADRIA.COTS_PARAM_SPECS) == 42 == length(fs)
     @test !haskey(fs, :cots_on)
     @test (keys(fs)[1], keys(fs)[23], keys(fs)[40], keys(fs)[42]) ==
-        (:cots_bh_a, :cots_senescence_age, :cots_larval_conn_seed, :cots_initial_state_scale)
+        (
+        :cots_bh_a, :cots_senescence_age, :cots_larval_conn_seed, :cots_initial_state_scale
+    )
 
     # Triang, discrete_ordered, categorical and discrete_uniform rows
     @test fs.cots_bh_a.val == 1.5 && fs.cots_bh_a.ptype == "continuous"

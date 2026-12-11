@@ -363,7 +363,8 @@ function main(args)
             driver_variant = true
             i += 1
         elseif args[i] == "--ignore-factor-prefix"
-            i < length(args) || (println(stderr, "--ignore-factor-prefix needs a value"); return 2)
+            i < length(args) ||
+                (println(stderr, "--ignore-factor-prefix needs a value"); return 2)
             IGNORED_FACTOR_PREFIX[] = args[i + 1]
             i += 2
         elseif args[i] == "--tol"
@@ -378,7 +379,10 @@ function main(args)
     end
 
     if length(pos) != 2
-        println(stderr, "usage: compare.jl ref_dir cand_dir [--tol X] [--driver-variant] [--ignore-factor-prefix P]")
+        println(
+            stderr,
+            "usage: compare.jl ref_dir cand_dir [--tol X] [--driver-variant] [--ignore-factor-prefix P]"
+        )
         return 2
     end
 

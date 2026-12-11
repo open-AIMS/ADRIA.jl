@@ -94,7 +94,7 @@ const SHRINK_FRAC = 0.1
 
 """Whether COTS is switched by a `cots_on` factor (checkouts before stage 3b-ii)."""
 const LEGACY_COTS = !isdefined(ADRIA, :CotsSubmodel) ||
-    isdefined(ADRIA, :CotsParams)
+                    isdefined(ADRIA, :CotsParams)
 
 """
     cots_domain(path, extra...; overrides)
@@ -157,8 +157,10 @@ function main(checkout::String, outdir::String)
     on.cots_juvenile_predation[1:2:end] .= 1
     unguided_on = with_cots(unguided, dom_on)
 
-    dom_ovr = cots_domain(path; overrides=Dict(:cots_juvenile_predation => 1.0,
-        :cots_bh_a => 1.2))
+    dom_ovr = cots_domain(
+        path; overrides=Dict(:cots_juvenile_predation => 1.0,
+            :cots_bh_a => 1.2)
+    )
     ovr = with_cots(guided[1:4, :], dom_ovr; cots_juvenile_predation=1.0, cots_bh_a=1.2)
 
     shrink = ShrinkMock(SHRINK_FRAC)

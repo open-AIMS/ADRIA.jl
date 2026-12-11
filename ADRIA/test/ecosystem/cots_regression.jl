@@ -101,8 +101,12 @@ const EXPECTED = Dict{String,NTuple{3,Float64}}(
         check("td_cover_off2", summary_of(cover(rs_off, 2)))
         check("td_cover_on1", summary_of(cover(rs_on, 1)), loose=0.1)
         check("td_cover_on2", summary_of(cover(rs_on, 2)), loose=0.1)
-        check("td_pop_on1", summary_of(rs_on.logs.cots.pop[scenarios = 1].data), loose=nothing)
-        check("td_pop_on2", summary_of(rs_on.logs.cots.pop[scenarios = 2].data), loose=nothing)
+        check(
+            "td_pop_on1", summary_of(rs_on.logs.cots.pop[scenarios = 1].data), loose=nothing
+        )
+        check(
+            "td_pop_on2", summary_of(rs_on.logs.cots.pop[scenarios = 2].data), loose=nothing
+        )
         check(
             "td_cond_on1",
             summary_of(rs_on.logs.cots.condition[scenarios = 1].data),

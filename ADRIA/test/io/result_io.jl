@@ -87,7 +87,8 @@ end
     # The first source wins for a shared factor; a factor only the second has is taken
     # from it
     @test val_of(ms, shared) == 99.0
-    @test val_of(ms, :low_dhw_bleach_reduction) == val_of(TEST_RS.model_spec, :low_dhw_bleach_reduction)
+    @test val_of(ms, :low_dhw_bleach_reduction) ==
+        val_of(TEST_RS.model_spec, :low_dhw_bleach_reduction)
     flipped = with_temp_output_dir(() -> ADRIA.combine_results(TEST_RS, rs_b))
     @test val_of(ADRIA.model_spec(flipped), shared) == val_of(TEST_RS.model_spec, shared)
 

@@ -118,7 +118,9 @@ end
 
         # COTS inputs leave coral-only scenarios unchanged
         off_scen = scens[3:3, :]
-        pkg_off = with_temp_output_dir(() -> ADRIA.run_scenarios(pkg_dom_off, off_scen, "45"))
+        pkg_off = with_temp_output_dir(
+            () -> ADRIA.run_scenarios(pkg_dom_off, off_scen, "45")
+        )
         ref_off = with_temp_output_dir(() -> ADRIA.run_scenarios(dom, off_scen, "45"))
         for (name, cube) in pairs(pkg_off.outcomes)
             @test cube[scenarios = 1].data == ref_off.outcomes[name][scenarios = 1].data
@@ -154,7 +156,9 @@ end
 
     # Last, as it changes the domain: a COTS factor can be opened up for sampling
     @testset "COTS factors can be opened up for sampling" begin
-        ADRIA.set_factor_bounds!(dom_on; cots_juvenile_predation_capacity=(10.0, 40.0, 20.0))
+        ADRIA.set_factor_bounds!(
+            dom_on; cots_juvenile_predation_capacity=(10.0, 40.0, 20.0)
+        )
         ms2 = ADRIA.model_spec(dom_on)
         @test !only(ms2[ms2.fieldname .== :cots_juvenile_predation_capacity, :is_constant])
     end
