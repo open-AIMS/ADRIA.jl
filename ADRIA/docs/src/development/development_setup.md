@@ -156,6 +156,47 @@ If a new file is added to the test suite, `include()` it in `test/runtests.jl`
 See [the Test documentation](https://docs.julialang.org/en/v1/stdlib/Test/#Basic-Unit-Tests)
 for further details.
 
+### Test shards
+
+`test/run_tests.jl` runs the suite as separate `julia` processes with hard timeouts, which
+is what CI does. From the repository root:
+
+```bash
+julia ADRIA/test/run_tests.jl fast        # tiers 1-2 and the precompile budget test
+julia ADRIA/test/run_tests.jl spec        # tier 3 (spec, sampling, decisions)
+julia ADRIA/test/run_tests.jl sim         # tiers 4-5 (simulation and dependent tests)
+julia ADRIA/test/run_tests.jl             # all shards, concurrently
+```
+
+Shard output is written to `ADRIA/test/logs/<shard>.log`. Run `fast` before pushing, and
+`sim` if a change could affect simulation results. Scenario tests write their result stores
+to temporary folders (see `with_temp_output_dir` in `test/output_sandbox.jl`); if an
+`Outputs/` folder appears after a test run, a test is missing that wrapper.
+
+### Checking that results have not changed
+
+Julia 1.13 is the reference version; tests must also pass on 1.12. CI runs 1.12 only, so run
+`test/ecosystem/cots_regression.jl` on 1.13 locally to get the strict check. The fixed-seed
+COTS test and the checksum in `test/submodels.jl` hold expected values generated on 1.13. On
+1.13 the COTS test matches them to `rtol=1e-12`. On other versions, COTS-on cover and
+condition are checked to a coarse tolerance and the COTS population only for finite,
+non-negative values; COTS-off results match to `rtol=1e-12` on every version. Do not change
+the expected values without a deliberate, signed-off change in results.
+
+For a refactor that must leave results identical, use the baseline regression harness
+described in `ADRIA/test/regression/README.md`. It builds a reference from a git revision
+and compares a checkout against it, by decoded store contents:
+
+```bash
+julia +1.13 ADRIA/test/regression/run_regression.jl ref origin/main
+julia +1.13 ADRIA/test/regression/run_regression.jl compare
+```
+
+Use the same Julia for `ref` and `compare` (`+1.13` needs juliaup; otherwise launch the
+runner with a 1.13 binary). A cached reference built with a different Julia version is
+refused: delete it and re-run `ref`. The reference is cached under
+`ADRIA_REGRESSION_REF` (default `~/.cache/adria-regression`).
+
 ## Code Style
 
 We are currently moving to follow [Blue Style Guide](https://github.com/invenia/BlueStyle).
@@ -205,6 +246,9 @@ That extension always uses its formatter settings and does not support `.JuliaFo
 The only reason to use the oh7z extension is for Julia projects that do not have a `.JuliaFormatter.toml` file.
 
 ### With the JuliaFormatter package
+
+CI uses JuliaFormatter 2.5.1. To match it, install that version in a temporary environment:
+`Pkg.activate(temp=true); Pkg.add(name="JuliaFormatter", version="2.5.1")`.
 
 To reformat the entire project:
 

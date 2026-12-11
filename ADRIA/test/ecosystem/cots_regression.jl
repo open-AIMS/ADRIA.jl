@@ -1,14 +1,15 @@
 # Fixed-seed regression test of the COTS submodel (COTS on and off).
 #
-# The reference values were printed by the code at `main` ac75f51a, before COTS was moved or
-# refactored. A refactor that is meant to leave results unchanged must keep them: sums and
-# extrema agree to rtol=1e-12 (exact equality of floating-point sums can differ across CPUs
-# and Julia versions; the bit-exact comparison is the out-of-repo comparison script, see
-# docs/src/development/testing_cots.md).
+# The reference values were regenerated on Julia 1.13.4 (see EXPECTED). A refactor that is
+# meant to leave results unchanged must keep them: sums and extrema agree to rtol=1e-12 on
+# 1.13 and for COTS-off on all versions, with coarse tolerances for COTS-on elsewhere (see
+# `check`). Exact equality of floating-point sums can differ across CPUs and Julia
+# versions; the bit-exact comparison is the baseline regression harness in test/regression/.
 #
 # To regenerate the reference values after an intended change in results (this needs
-# sign-off: see docs/src/development/testing_cots.md), run this file with the environment
-# variable COTS_REGRESSION_PRINT=true and paste the printed `EXPECTED` block over the old one.
+# sign-off: see docs/src/development/development_setup.md), run this file with the
+# environment variable COTS_REGRESSION_PRINT=true and paste the printed `EXPECTED` block
+# over the old one.
 #
 # Scenarios use derived per-scenario seeds unless stated. The results do not depend on the
 # number of Julia threads, so the same values must hold for serial and threaded test runs.
