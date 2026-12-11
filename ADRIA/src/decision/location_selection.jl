@@ -165,7 +165,10 @@ function rank_locations(
 
         dhw_projection = weighted_projection(
             dhw_scens, 1, plan_horizon, size(dhw_scens, 1);
-            cap=CRITERIA_INPUT_CAPS.heat_stress
+            cap=CRITERIA_INPUT_CAPS.heat_stress,
+            depth=loc_data.depth_med,
+            eff_dhw_base=scen[factors = At("eff_dhw_base")].data[1],
+            eff_dhw_mix=scen[factors = At("eff_dhw_mix")].data[1]
         )
 
         # Create shared decision matrix

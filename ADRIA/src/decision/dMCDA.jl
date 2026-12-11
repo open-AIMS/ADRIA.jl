@@ -134,7 +134,10 @@ end
         tstep::Int64,
         plan_horizon::Int64,
         timeframe::Int64;
-        cap::Real=Inf
+        cap::Real=Inf,
+        depth::Union{Nothing,AbstractVector{<:Real}}=nothing,
+        eff_dhw_base::Real=0.0,
+        eff_dhw_mix::Real=0.0
     )::Vector{Float64}
 
 Square root of the cumulative mean of the squared values `xᵢ²` of a window of `n` timesteps,
@@ -154,8 +157,14 @@ timesteps count more; after the factor `2/(n (n + 1))` they add up to 1. Squarin
 makes a high value count more than several moderate ones. The projection never decreases when
 a value of the window increases.
 
-It is between the lowest and the highest value of the window (after `cap`), so it never
-exceeds `cap`. A window of one timestep gives its value.
+It is between the lowest and the highest value of the window (after `depth` and `cap`), so
+it never exceeds `cap`. A window of one timestep gives its value.
+
+If `depth` is given, each value is first converted to the effective DHW at the depth of its
+location (see `ADRIA.effective_dhw_at_depth`), and the `cap` applies to the converted values.
+The conversion is per timestep, before the projection, as it is not linear. It never
+increases a value, and leaves it as is for a location at or above 2 m or if `eff_dhw_base` or
+`eff_dhw_mix` is 0.
 
 # Arguments
 - `env_data` : Environmental data (timesteps x locations)
@@ -164,6 +173,10 @@ exceeds `cap`. A window of one timestep gives its value.
 - `timeframe` : Last timestep of the simulation, which cuts the window
 - `cap` : Values above `cap` are set to `cap` before the projection, e.g. `CRITERIA_INPUT_CAPS.heat_stress`
     for DHW. No cap by default.
+- `depth` : Median depth (m) of each location, to convert DHW to the effective DHW at that
+    depth before the cap. No conversion by default.
+- `eff_dhw_base` : Base attenuation coefficient (`κ_base`) of the conversion, used with `depth`
+- `eff_dhw_mix` : Mixing scale of the conversion, used with `depth`
 
 # Returns
 Projection for each location.
@@ -173,13 +186,21 @@ function weighted_projection(
     tstep::Int64,
     plan_horizon::Int64,
     timeframe::Int64;
-    cap::Real=Inf
+    cap::Real=Inf,
+    depth::Union{Nothing,AbstractVector{<:Real}}=nothing,
+    eff_dhw_base::Real=0.0,
+    eff_dhw_mix::Real=0.0
 )::Vector{Float64}
     window = tstep:min(tstep + plan_horizon, timeframe)
     n = length(window)
 
     # Materialize once as a plain Matrix (avoids YAXArrays broadcast dispatch)
     env_slice = Matrix{Float64}(env_data[window, :])
+    if !isnothing(depth)
+        env_slice .= effective_dhw_at_depth.(
+            env_slice, Float64.(depth)', Float64(eff_dhw_base), Float64(eff_dhw_mix)
+        )
+    end
 
     weight_total = n * (n + 1) / 2
     projection = zeros(size(env_slice, 2))
