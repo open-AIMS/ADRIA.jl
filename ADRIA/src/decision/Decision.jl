@@ -6,6 +6,7 @@ using YAXArrays
 using ADRIA:
     component_params,
     DataCube,
+    DEFAULT_CRITERIA_VALUE_CAPS,
     Domain,
     EcoModel,
     effective_dhw_at_depth,
@@ -53,8 +54,6 @@ export
     identify_within_depth_bounds,
     mcda_methods,
     criteria_bounds,
-    CRITERIA_INPUT_CAPS,
-    CRITERIA_VALUE_CAPS,
     run_criteria_bounds,
     use_bounds,
     # Strategies

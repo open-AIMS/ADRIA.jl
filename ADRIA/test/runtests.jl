@@ -109,6 +109,7 @@ if _in_shard("spec")
         _timed_include("decisions/mcda.jl")
         _timed_include("decisions/location_spread.jl")
         _timed_include("decisions/gbrmpa_zone.jl")
+        _timed_include("decisions/criteria_caps.jl")
         _timed_include("decisions/criteria.jl")
         _timed_include("decisions/revisit_cadence.jl")
     end
