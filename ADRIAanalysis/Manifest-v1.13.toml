@@ -36,7 +36,7 @@ version = "0.2.0"
 deps = ["Random"]
 path = "../ADRIAinterfaces"
 uuid = "614a4c2d-c4df-40cc-95b9-f7070135fec7"
-version = "0.1.0"
+version = "0.2.0"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]

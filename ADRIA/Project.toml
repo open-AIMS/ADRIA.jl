@@ -66,7 +66,7 @@ BlackBoxOptim = "a134a8b2-14d6-55f6-9291-3336d3ab0209"
 
 [compat]
 ADRIAIndicators = "0.2.1"
-ADRIAinterfaces = "0.1"
+ADRIAinterfaces = "0.2"
 Aqua = "0.8, 0.9"
 ArchGDAL = "0.9, 0.10"
 BlackBoxOptim = "0.6"

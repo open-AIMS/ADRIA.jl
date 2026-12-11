@@ -39,7 +39,7 @@ export cover, dhw, habitable_area, with_cache, alloc_logs
 
 """Version of this interface. Breaking changes to a hook signature bump the major version;
 adding phases or optional hooks does not."""
-const SUBMODEL_INTERFACE_VERSION = v"0.1.0"
+const SUBMODEL_INTERFACE_VERSION = v"0.2.0"
 
 # --- Types -------------------------------------------------------------------------------
 
