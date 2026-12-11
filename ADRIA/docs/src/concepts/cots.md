@@ -8,6 +8,10 @@ cover, takes back the coral it ate, and logs the COTS state.
 The submodel is **off by default**. With it off, ADRIA runs the coral-only model, and
 results are identical to versions of ADRIA without COTS.
 
+Internally COTS runs through the same submodel hooks as any other submodel
+(`ADRIAinterfaces`): it validates its settings, prepares its connectivity, steps after the
+year's disturbances and declares its own logs.
+
 ## Switching it on
 
 COTS is controlled by the `cots_on` factor (0 = off, 1 = on). Like the coral components, all

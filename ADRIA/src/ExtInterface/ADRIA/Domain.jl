@@ -279,7 +279,10 @@ function Domain(
         waves,
         cyclone_mortality;
         calib_params_fn=calib_params_fn,
-        cots_inputs=load_cots_inputs(dpkg_path, connectivity.loc_ids, Int64.(timeframe))
+        cots_inputs=ADRIAinterfaces.load_inputs(
+            CotsSubmodel(), dpkg_path,
+            ADRIAinterfaces.DomainInfo(connectivity.loc_ids, Int64.(timeframe))
+        )
     )
 end
 

@@ -304,7 +304,7 @@ result set: today the COTS logs (group `cots`, logs `pop` and `condition`, see
 function _submodel_log_specs(
     domain::Domain, scen_spec::DataFrame
 )::Vector{Pair{Symbol,Vector{LogSpec}}}
-    log_cots = "cots_on" in names(scen_spec) && any(==(1), scen_spec.cots_on)
+    log_cots = _any_cots_on(scen_spec)
     return log_cots ? [COTS_LOG_GROUP => cots_group_log_specs(domain)] :
            Pair{Symbol,Vector{LogSpec}}[]
 end

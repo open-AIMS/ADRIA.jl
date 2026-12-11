@@ -20,7 +20,8 @@ submodel package (or an ADRIA-side adapter for it) depends on it and implements 
    [`step!`](@ref), then [`record!`](@ref).
 
 Within a phase, the order is the one documented on the phase type: core model processes
-first, then submodels in attach order, then the core model carries on.
+first, then the submodels in an order chosen by the host (which can affect results, see
+[`AfterDisturbances`](@ref)), then the core model carries on.
 
 Every hook has a no-op default, so a submodel implements only what it needs. State returned
 by [`init_state`](@ref) and the context/view types are concretely typed so that hooks can be
@@ -32,10 +33,10 @@ module ADRIAinterfaces
 using Random: AbstractRNG
 
 export Submodel, Phase, AfterDisturbances
-export ParamSpec, LogSpec, SubmodelContext, CoralStepView
+export ParamSpec, LogSpec, DomainInfo, SubmodelContext, CoralStepView
 export phases, has_phase, step!, record!, init_state, log_specs, validate, prepare
 export active, seed_excluded, load_inputs, parameters, submodel_name
-export cover, dhw, location_k, with_cache, alloc_logs
+export cover, dhw, habitable_area, with_cache, alloc_logs
 
 """Version of this interface. Breaking changes to a hook signature bump the major version;
 adding phases or optional hooks does not."""
@@ -66,8 +67,10 @@ abstract type Phase end
 
 The only phase currently called. It happens in each timestep after the core model's
 disturbances (bleaching and cyclone mortality) and before survival is propagated to the
-coral groups. Order within the phase: core disturbances, then submodels in attach order,
-then survival propagation.
+coral groups. Order within the phase: core disturbances, then the submodels the host runs,
+then survival propagation. The order of the submodels is up to the host and may change
+(for example when COTS moves out of ADRIA); because each submodel sees the cover left by
+the ones before it, the order can affect results, so do not rely on a position.
 
 At this phase a submodel may only reduce coral cover (see [`CoralStepView`](@ref)).
 """
@@ -213,6 +216,18 @@ function LogSpec(
 end
 
 """
+    DomainInfo(loc_ids, timeframe)
+
+What a submodel may know about the domain when its inputs are loaded ([`load_inputs`](@ref)):
+`loc_ids` (location ids in domain order) and `timeframe` (calendar year of each timestep).
+Plain data, so that submodels can align their input files to the domain.
+"""
+struct DomainInfo
+    loc_ids::Vector{String}
+    timeframe::Vector{Int}
+end
+
+"""
     SubmodelContext{I,C,M}
 
 What a submodel may see about the domain and run; built by the host (once per scenario run)
@@ -226,7 +241,8 @@ not copied: read-only by contract.
 
 Fields: `n_locs`, `n_groups`, `n_sizes`, `tf` (number of timesteps), `timeframe` (year of
 each timestep), `group_names` (functional group names, so submodels map groups by name and
-not by position), `location_k` (habitable area per location), `connectivity`, `inputs`, `cache`.
+not by position), `habitable_area` (habitable area per location, absolute), `habitable_fraction`
+(habitable area as a fraction of each location's area), `connectivity`, `inputs`, `cache`.
 """
 struct SubmodelContext{I,C,M<:AbstractMatrix{Float64}}
     n_locs::Int
@@ -235,7 +251,8 @@ struct SubmodelContext{I,C,M<:AbstractMatrix{Float64}}
     tf::Int
     timeframe::Vector{Int}
     group_names::Vector{Symbol}
-    location_k::Vector{Float64}
+    habitable_area::Vector{Float64}
+    habitable_fraction::Vector{Float64}
     connectivity::M
     inputs::I
     cache::C
@@ -249,37 +266,37 @@ Copy of `ctx` with `cache` set (type parameter `C` follows).
 function with_cache(ctx::SubmodelContext, cache)
     return SubmodelContext(
         ctx.n_locs, ctx.n_groups, ctx.n_sizes, ctx.tf, ctx.timeframe, ctx.group_names,
-        ctx.location_k, ctx.connectivity, ctx.inputs, cache
+        ctx.habitable_area, ctx.habitable_fraction, ctx.connectivity, ctx.inputs, cache
     )
 end
 
 """
-    CoralStepView(cover, dhw, location_k)
+    CoralStepView(cover, dhw, habitable_area)
 
 The only window a [`step!`](@ref) hook has on the coral model at a phase.
 
 - `cover(v)`: coral cover (`n_groups x n_sizes x n_locs`) as a **fraction of each
-  location's habitable area** (not absolute area; multiply by `location_k` for area).
+  location's habitable area** (not absolute area; multiply by `habitable_area` for area).
   **Mutable in place, decrease only**: a hook may reduce any entry (down to zero) and must
   never increase one. The host snapshots cover before the submodel phase and, when any
-  submodel is attached, checks per cell that the value after the phase is `<=` the value
+  submodel is active, checks per cell that the value after the phase is `<=` the value
   before (exact comparison) and raises an error otherwise, so an increase of any size is
   caught, including one that only offsets a disturbance loss or fills an empty cell. The
   reduction is then propagated to the coral groups through the survival ratio.
 - `dhw(v)`: degree heating weeks of this timestep per location. Read-only by contract.
-- `location_k(v)`: habitable area per location (absolute area). Read-only by contract.
+- `habitable_area(v)`: habitable area per location (absolute area). Read-only by contract.
 
 Immutable; the fields are references to host arrays, so building one does not copy.
 """
 struct CoralStepView{A<:AbstractArray{Float64,3},V<:AbstractVector{Float64}}
     cover::A
     dhw::V
-    location_k::V
+    habitable_area::V
 end
 
 cover(v::CoralStepView) = v.cover
 dhw(v::CoralStepView) = v.dhw
-location_k(v::CoralStepView) = v.location_k
+habitable_area(v::CoralStepView) = v.habitable_area
 
 # --- Hooks (all with no-op defaults) -------------------------------------------------------
 
@@ -319,12 +336,16 @@ parameters(::Submodel)::Vector{ParamSpec} = ParamSpec[]
 
 """
     load_inputs(sm::Submodel, data_path::AbstractString)
+    load_inputs(sm::Submodel, data_path::AbstractString, info::DomainInfo)
 
 Called once when the submodel is attached to a domain, with the path of the domain data
-package. Returns the submodel's static inputs (stored as `ctx.inputs`; must be treated as
-read-only afterwards). Default: `nothing`.
+package and what is known about the domain ([`DomainInfo`](@ref)). The host calls the
+three-argument method, which by default calls the two-argument one, so a submodel that
+does not need the domain implements only the latter. Returns the submodel's static inputs
+(stored as `ctx.inputs`; must be treated as read-only afterwards). Default: `nothing`.
 """
 load_inputs(::Submodel, ::AbstractString) = nothing
+load_inputs(sm::Submodel, path::AbstractString, ::DomainInfo) = load_inputs(sm, path)
 
 """
     validate(sm::Submodel, inputs, scenarios)::Nothing
@@ -396,7 +417,8 @@ init_state(::Submodel, ::SubmodelContext, ::NamedTuple, ::AbstractRNG) = nothing
 Advance the submodel for one timestep at `phase` (only called for phases in
 [`phases`](@ref)). May mutate `state`, and `cover(view)` as the phase's contract allows
 (decrease only at [`AfterDisturbances`](@ref)); must not mutate anything else, including
-`ctx`. Called in attach order. Default: no-op.
+`ctx`. The order in which submodels are stepped within a phase is up to the host and
+can affect results: do not rely on it. Default: no-op.
 """
 function step!(
     ::Submodel, ::Phase, state, ::SubmodelContext, ::CoralStepView, tstep::Int, year::Int
@@ -408,9 +430,10 @@ end
     record!(sm::Submodel, bufs::NamedTuple, state, tstep::Int)::Nothing
 
 Called once per timestep for every active submodel, after all submodels' [`step!`](@ref)
-calls at [`AfterDisturbances`](@ref) of that timestep (so: all steps in attach order, then all
-records in attach order), whether or not the submodel lists any phase. Writes the timestep's
-values into `bufs`, the buffers allocated for this submodel from [`log_specs`](@ref).
+calls at [`AfterDisturbances`](@ref) of that timestep (so: all steps, then all records,
+each in the host's run order), whether or not the submodel lists any phase. Writes the
+timestep's values into `bufs`, the buffers allocated for this submodel from
+[`log_specs`](@ref).
 Must not mutate coral cover. Default: no-op.
 """
 record!(::Submodel, bufs::NamedTuple, state, tstep::Int)::Nothing = nothing
