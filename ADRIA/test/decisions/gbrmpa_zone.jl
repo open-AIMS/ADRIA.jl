@@ -66,7 +66,7 @@ end
 
         # Domains without the column ignore the scores, with a warning
         @test !hasproperty(dom.loc_data, :GBRMPA_zones)
-        @test_logs (:warn, r"no `GBRMPA_zones`") ADRIA.set_zone_scores!(
+        @test_logs (:warn, r"no `GBRMPA_zones`") ADRIA.set_gbrmpa_zone_scores!(
             dom, Dict(:green_marine_national_park => 0.5)
         )
         @test dom.sim_constants.zone_scores == ADRIA.DEFAULT_ZONE_SCORES
@@ -76,7 +76,7 @@ end
         ]
 
         # Only the listed zones change
-        ADRIA.set_zone_scores!(
+        ADRIA.set_gbrmpa_zone_scores!(
             dom, Dict(:green_marine_national_park => 0.7, :no_zone => 0.1)
         )
         expected = copy(ADRIA.DEFAULT_ZONE_SCORES)
@@ -88,17 +88,19 @@ end
         @test ADRIA.DEFAULT_ZONE_SCORES[:green_marine_national_park] == 1.0
 
         # Scores outside [0, 1] and unknown keys are rejected and leave the scores untouched
-        @test_throws ArgumentError ADRIA.set_zone_scores!(
+        @test_throws ArgumentError ADRIA.set_gbrmpa_zone_scores!(
             dom, Dict(:green_marine_national_park => 1.2)
         )
-        @test_throws ArgumentError ADRIA.set_zone_scores!(
+        @test_throws ArgumentError ADRIA.set_gbrmpa_zone_scores!(
             dom, Dict(:green_marine_national_park => -0.1)
         )
-        @test_throws ArgumentError ADRIA.set_zone_scores!(dom, Dict(:green_zone => 0.5))
+        @test_throws ArgumentError ADRIA.set_gbrmpa_zone_scores!(
+            dom, Dict(:green_zone => 0.5)
+        )
         @test dom.sim_constants.zone_scores == expected
 
         # Passing the defaults restores them
-        ADRIA.set_zone_scores!(dom, ADRIA.DEFAULT_ZONE_SCORES)
+        ADRIA.set_gbrmpa_zone_scores!(dom, ADRIA.DEFAULT_ZONE_SCORES)
         @test dom.sim_constants.zone_scores == ADRIA.DEFAULT_ZONE_SCORES
     end
 

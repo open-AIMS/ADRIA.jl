@@ -83,7 +83,7 @@ Struct of simulation constants for ADRIA
 """
 Base.@kwdef mutable struct SimConstants
     # Score of each GBRMPA zone (zone key => score in [0, 1]) for the `gbrmpa_zone`
-    # criterion, see `GBRMPA_ZONE_KEYS` and `set_zone_scores!`
+    # criterion, see `GBRMPA_ZONE_KEYS` and `set_gbrmpa_zone_scores!`
     zone_scores::Dict{Symbol,Float64} = copy(DEFAULT_ZONE_SCORES)
 
     # Caps of the criteria, see `DEFAULT_CRITERIA_VALUE_CAPS` and `DEFAULT_CRITERIA_INPUT_CAPS`

@@ -122,7 +122,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         direction=maximum,
         bounds=_unit_bounds,
         name="GBRMPA Zone",
-        description="Importance of the GBRMPA zone of a location, scored by zone (see `set_zone_scores!`)."
+        description="Importance of the GBRMPA zone of a location, scored by zone (see `set_gbrmpa_zone_scores!`)."
     )
 )
 

@@ -494,7 +494,7 @@ function set_Shd_target_locations!(domain::Domain, location_ids::Vector{String})
 end
 
 """
-    set_zone_scores!(domain::Domain, zone_scores::AbstractDict{Symbol,<:Real})::Nothing
+    set_gbrmpa_zone_scores!(domain::Domain, zone_scores::AbstractDict{Symbol,<:Real})::Nothing
 
 Set the score of GBRMPA zones, used by the `gbrmpa_zone` criterion. The scores are stored in
 `domain.sim_constants.zone_scores`, so they are saved with the results of a run.
@@ -520,12 +520,12 @@ zone of the GBRMPA zoning plan, and `:no_zone`:
 # Example
 ```julia
 dom = ADRIA.load_domain("path/to/domain")
-ADRIA.set_zone_scores!(
+ADRIA.set_gbrmpa_zone_scores!(
     dom, Dict(:green_marine_national_park => 1.0, :dark_blue_habitat_protection => 0.6)
 )
 ```
 """
-function set_zone_scores!(
+function set_gbrmpa_zone_scores!(
     domain::Domain, zone_scores::AbstractDict{Symbol,<:Real}
 )::Nothing
     if !hasproperty(domain.loc_data, :GBRMPA_zones)
