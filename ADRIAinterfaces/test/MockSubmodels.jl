@@ -6,8 +6,8 @@ module MockSubmodels
 using ..ADRIAinterfaces
 using Random
 import ..ADRIAinterfaces:
-    phases, step!, record!, init_state, log_specs, parameters, active, prepare,
-    load_inputs, validate, seed_excluded, submodel_name
+    phases, step!, record!, init_state, log_specs, parameters, prepare,
+    load_inputs, validate, submodel_name
 
 export NoOpMock, ShrinkMock, RecordingMock, GrowMock, FillMock, ConnMock, MockState
 
@@ -22,16 +22,12 @@ end
 """
 Reduces all cover by the fraction `frac` at `AfterDisturbances`, and logs the total cover
 it saw (`:mock_cover`, `tf` x 1) and the number of calls (`:mock_calls`, `tf`).
-Parameter `mock_on` (default 1.0) switches it off per scenario when 0.
 """
 struct ShrinkMock <: Submodel
     frac::Float64
 end
 phases(::ShrinkMock) = (AfterDisturbances(),)
 submodel_name(::ShrinkMock) = :shrink_mock
-parameters(::ShrinkMock) = [ParamSpec(:mock_on, 1.0, (0.0, 1.0); ptype="integer")]
-active(::ShrinkMock, params::NamedTuple) = params.mock_on == 1.0
-seed_excluded(::ShrinkMock) = [:mock_on]
 load_inputs(::ShrinkMock, path::AbstractString) = (; path=String(path))
 prepare(::ShrinkMock, ctx::SubmodelContext) = (; n_locs=ctx.n_locs)
 function log_specs(::ShrinkMock, ctx::SubmodelContext)
@@ -63,15 +59,14 @@ end
 
 """
 Records every hook call (in order) into the shared `calls` vector, and the cover total seen
-at `AfterDisturbances` into `seen`. Does not touch cover. `on=false` makes it inactive.
+at `AfterDisturbances` into `seen`. Does not touch cover.
 """
 struct RecordingMock <: Submodel
     tag::Symbol
     calls::Vector{Tuple{Symbol,Symbol,Int}}  # (tag, hook, tstep)
     seen::Vector{Float64}
-    on::Bool
 end
-RecordingMock(tag::Symbol, calls; on::Bool=true) = RecordingMock(tag, calls, Float64[], on)
+RecordingMock(tag::Symbol, calls) = RecordingMock(tag, calls, Float64[])
 
 """
 Name of a `RecordingMock`: its tag, so instances with different tags can be attached
@@ -79,7 +74,6 @@ together.
 """
 submodel_name(m::RecordingMock) = m.tag
 
-active(m::RecordingMock, ::NamedTuple) = m.on
 phases(::RecordingMock) = (AfterDisturbances(),)
 function load_inputs(m::RecordingMock, ::AbstractString)
     push!(m.calls, (m.tag, :load_inputs, 0))

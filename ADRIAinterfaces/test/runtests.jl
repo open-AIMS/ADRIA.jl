@@ -34,8 +34,6 @@ end
         @test load_inputs(ShrinkMock(0.1), "p", DomainInfo(["a"], [2000])) == (; path="p")
         @test validate(sm, nothing, nothing) === nothing
         @test prepare(sm, ctx) === nothing
-        @test active(sm, (;))
-        @test seed_excluded(sm) == Symbol[]
         @test log_specs(sm, ctx) == LogSpec[]
         @test init_state(sm, ctx, (;), Xoshiro(1)) === nothing
 
@@ -93,12 +91,11 @@ end
     @testset "mock contract" begin
         sm = ShrinkMock(0.25)
         @test has_phase(sm, AfterDisturbances())
-        @test active(sm, (; mock_on=1.0)) && !active(sm, (; mock_on=0.0))
         ctx = make_ctx(; inputs=load_inputs(sm, "p"))
         ctx = with_cache(ctx, prepare(sm, ctx))
         @test ctx.cache.n_locs == 4
         bufs = alloc_logs(log_specs(sm, ctx))
-        state = init_state(sm, ctx, (; mock_on=1.0), Xoshiro(1))
+        state = init_state(sm, ctx, (;), Xoshiro(1))
 
         cov = fill(2.0, 2, 3, 4)
         v = CoralStepView(cov, zeros(4), fill(10.0, 4))
@@ -112,13 +109,13 @@ end
         sm = ShrinkMock(0.01)
         ctx = make_ctx()
         bufs = alloc_logs(log_specs(sm, ctx))
-        state = init_state(sm, ctx, (; mock_on=1.0), Xoshiro(1))
+        state = init_state(sm, ctx, (;), Xoshiro(1))
         cov = fill(1.0, 2, 3, 4)
         v = CoralStepView(cov, zeros(4), fill(10.0, 4))
 
         @inferred step!(sm, AfterDisturbances(), state, ctx, v, 2, 2001)
         @inferred record!(sm, bufs, state, 2)
-        @inferred init_state(sm, ctx, (; mock_on=1.0), Xoshiro(1))
+        @inferred init_state(sm, ctx, (;), Xoshiro(1))
         @inferred has_phase(sm, AfterDisturbances())
         @inferred cover(v)
 

@@ -1,4 +1,4 @@
-# Fixed-seed regression test of the COTS submodel (COTS on and off).
+# Fixed-seed regression test of the COTS submodel (attached to a domain, and not).
 #
 # The reference values were regenerated on Julia 1.13.4 (see EXPECTED). A refactor that is
 # meant to leave results unchanged must keep them: sums and extrema agree to rtol=1e-12 on
@@ -21,6 +21,8 @@ if !@isdefined(TEST_DOMAIN_PATH)
     const TEST_DOMAIN_PATH = joinpath(pkgdir(ADRIA), "test", "data", "Test_domain")
 end
 @isdefined(with_temp_output_dir) || include(joinpath(@__DIR__, "..", "output_sandbox.jl"))
+@isdefined(make_cots_test_package) ||
+    include(joinpath(@__DIR__, "..", "io", "cots_test_package.jl"))
 
 # Printed by this file (COTS_REGRESSION_PRINT=true): (sum, minimum, maximum). Regenerated on
 # Julia 1.13.4, the reference version (other versions get coarse tolerances for COTS-on
@@ -80,83 +82,82 @@ const EXPECTED = Dict{String,NTuple{3,Float64}}(
     total_cover(rs, i) = sum(Float64, cover(rs, i))
 
     dom = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+    dom_on = load_cots_domain(TEST_DOMAIN_PATH, "45")
 
-    # Rows 1-2 with COTS off and on (row 4 also with juvenile predation); the on/off pairs
-    # share their parameters other than COTS factors and therefore their derived seeds.
+    # Rows 1-2 on a domain without COTS and the same rows on a domain with COTS attached
+    # (row 2 also with juvenile predation); the pairs share their parameters other than COTS
+    # factors and therefore their derived seeds.
     Random.seed!(20261022)
     base = ADRIA.sample(dom, 2)
-    scens = vcat(base, base)
-    scens.cots_on[3:4] .= 1
-    scens.cots_juvenile_predation[4] = 1
-    rs = run_in_scratch(dom, scens)
+    scens_on = with_cots_columns(base, dom_on)
+    scens_on.cots_juvenile_predation[2] = 1
+    rs_off = run_in_scratch(dom, base)
+    rs_on = run_in_scratch(dom_on, scens_on)
 
     @testset "Test_domain, derived seeds" begin
-        @test haskey(rs.logs, :cots)
-        @test all(rs.logs.cots.pop[scenarios = 1].data .== 0.0)
-        @test all(rs.logs.cots.pop[scenarios = 2].data .== 0.0)
-        check("td_cover_off1", summary_of(cover(rs, 1)))
-        check("td_cover_off2", summary_of(cover(rs, 2)))
-        check("td_cover_on1", summary_of(cover(rs, 3)), loose=0.1)
-        check("td_cover_on2", summary_of(cover(rs, 4)), loose=0.1)
-        check("td_pop_on1", summary_of(rs.logs.cots.pop[scenarios = 3].data), loose=nothing)
-        check("td_pop_on2", summary_of(rs.logs.cots.pop[scenarios = 4].data), loose=nothing)
+        @test rs_off.logs == NamedTuple()
+        @test haskey(rs_on.logs, :cots)
+        check("td_cover_off1", summary_of(cover(rs_off, 1)))
+        check("td_cover_off2", summary_of(cover(rs_off, 2)))
+        check("td_cover_on1", summary_of(cover(rs_on, 1)), loose=0.1)
+        check("td_cover_on2", summary_of(cover(rs_on, 2)), loose=0.1)
+        check("td_pop_on1", summary_of(rs_on.logs.cots.pop[scenarios = 1].data), loose=nothing)
+        check("td_pop_on2", summary_of(rs_on.logs.cots.pop[scenarios = 2].data), loose=nothing)
         check(
             "td_cond_on1",
-            summary_of(rs.logs.cots.condition[scenarios = 3].data),
+            summary_of(rs_on.logs.cots.condition[scenarios = 1].data),
             loose=0.05
         )
         check(
             "td_cond_on2",
-            summary_of(rs.logs.cots.condition[scenarios = 4].data),
+            summary_of(rs_on.logs.cots.condition[scenarios = 2].data),
             loose=0.05
         )
     end
 
     @testset "COTS lowers coral cover" begin
         # The pairs differ only in COTS (same derived seed), so COTS is the only cause
-        for (off, on) in ((1, 3), (2, 4))
-            @test total_cover(rs, on) < total_cover(rs, off)
+        for i in 1:2
+            @test total_cover(rs_on, i) < total_cover(rs_off, i)
         end
     end
 
     @testset "Test_domain, fixed ADRIA_RNG_SEED" begin
-        rs_seed = withenv("ADRIA_RNG_SEED" => "123") do
-            run_in_scratch(dom, scens[[1, 3], :])
+        rs_seed_off, rs_seed_on = withenv("ADRIA_RNG_SEED" => "123") do
+            run_in_scratch(dom, base[1:1, :]), run_in_scratch(dom_on, scens_on[1:1, :])
         end
-        check("td_cover_off1_seed123", summary_of(cover(rs_seed, 1)))
-        check("td_cover_on1_seed123", summary_of(cover(rs_seed, 2)), loose=0.1)
+        check("td_cover_off1_seed123", summary_of(cover(rs_seed_off, 1)))
+        check("td_cover_on1_seed123", summary_of(cover(rs_seed_on, 1)), loose=0.1)
         check(
             "td_pop_on1_seed123",
-            summary_of(rs_seed.logs.cots.pop[scenarios = 2].data),
+            summary_of(rs_seed_on.logs.cots.pop[scenarios = 1].data),
             loose=nothing
         )
     end
 
     @testset "data package inputs: forcing modes, derived and fixed larval seeds" begin
-        @isdefined(make_cots_test_package) ||
-            include(joinpath(@__DIR__, "..", "io", "cots_test_package.jl"))
-        pkg_dom = ADRIA.load_domain(
-            make_cots_test_package(joinpath(mktempdir(), "Test_domain")), "45"
-        )
+        pkg_path = make_cots_test_package(joinpath(mktempdir(), "Test_domain"))
+        pkg_dom_off = ADRIA.load_domain(pkg_path, "45")
+        pkg_dom = load_cots_domain(pkg_path, "45")
         Random.seed!(20261024)
-        pkg = ADRIA.sample(pkg_dom, 2)[1:1, :]
-        pscens = vcat(pkg, pkg, pkg, pkg, pkg)
-        pscens.cots_on[1:4] .= 1
+        pkg = ADRIA.sample(pkg_dom_off, 2)[1:1, :]
+        pscens = with_cots_columns(vcat(pkg, pkg, pkg, pkg), pkg_dom)
         pscens.cots_separated_recruitment[2:4] .= 1
         pscens.cots_larval_fecundity[2:4] .= 20.0
         pscens.cots_larval_conn_mode[3:4] .= [1, 2]
-        pscens.cots_larval_conn_seed[4] = 20260930  # row 5 (COTS off) also has the package
+        pscens.cots_larval_conn_seed[4] = 20260930  # the COTS-off run also has the package
         prs = run_in_scratch(pkg_dom, pscens)
+        prs_off = run_in_scratch(pkg_dom_off, pkg)
         for i in 1:4
             check(
                 "pkg_pop$i", summary_of(prs.logs.cots.pop[scenarios = i].data); loose=0.01
             )
             check("pkg_cover$i", summary_of(cover(prs, i)); loose=0.01)
         end
-        check("pkg_cover_off", summary_of(cover(prs, 5)))
-        @test all(prs.logs.cots.pop[scenarios = 5].data .== 0.0)
-        # COTS lowers cover with the package inputs too (row 5 is row 1 with COTS off)
-        @test total_cover(prs, 1) < total_cover(prs, 5)
+        check("pkg_cover_off", summary_of(cover(prs_off, 1)))
+        @test prs_off.logs == NamedTuple()
+        # COTS lowers cover with the package inputs too
+        @test total_cover(prs, 1) < total_cover(prs_off, 1)
     end
 
     if printing
