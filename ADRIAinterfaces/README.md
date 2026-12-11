@@ -6,7 +6,9 @@ submodels (models that run alongside the coral model).
 This package contains contracts only: an abstract `Submodel`, `Phase` types, hook functions
 with no-op defaults (`init_state`, `step!`, `record!`, `log_specs`, `validate`, `prepare`,
 `active`, `seed_excluded`, `load_inputs`, `parameters`), and small concrete types
-(`ParamSpec`, `LogSpec`, `SubmodelContext`, `CoralStepView`). It has no ADRIA types, no model
+(`ParamSpec`, `LogSpec`, `DomainInfo`, `SubmodelContext`, `CoralStepView`). `load_inputs`
+receives a `DomainInfo` (location ids and timeframe) and falls back to the two-argument
+method; the context and the step view expose `habitable_area` (formerly `location_k`). It has no ADRIA types, no model
 code and no simulation loop, so model packages can depend on it without depending on ADRIA.
 
 ADRIA depends on this package and calls the hooks at fixed points of a scenario run. See the

@@ -11,7 +11,7 @@ function make_ctx(;
 )
     return SubmodelContext(
         n_locs, 2, 3, tf, collect(2000:(2000 + tf - 1)), [:a, :b],
-        fill(10.0, n_locs), conn, inputs, cache
+        fill(10.0, n_locs), fill(0.5, n_locs), conn, inputs, cache
     )
 end
 
@@ -29,6 +29,7 @@ end
         @test !has_phase(sm, AfterDisturbances())
         @test parameters(sm) == ParamSpec[]
         @test load_inputs(sm, "somewhere") === nothing
+        @test load_inputs(sm, "somewhere", DomainInfo(["a"], [2000])) === nothing
         @test validate(sm, nothing, nothing) === nothing
         @test prepare(sm, ctx) === nothing
         @test active(sm, (;))
@@ -83,7 +84,7 @@ end
 
         cov = zeros(2, 3, 4)
         v = CoralStepView(cov, zeros(4), fill(10.0, 4))
-        @test cover(v) === cov && length(dhw(v)) == 4 && location_k(v)[1] == 10.0
+        @test cover(v) === cov && length(dhw(v)) == 4 && habitable_area(v)[1] == 10.0
         @test v isa CoralStepView{Array{Float64,3},Vector{Float64}}
     end
 
