@@ -321,11 +321,15 @@ end
         C_cover_t::AbstractArray{<:Real,3},
         plan_horizon::Int64,
         tf::Int64,
-        tstep::Int64
+        tstep::Int64,
+        depth_med::AbstractVector{<:Real},
+        eff_dhw_base::Float64,
+        eff_dhw_mix::Float64
     )::Tuple{Vector{Float64},Vector{Float64}}
 
 Guided scenarios only. Update, in place, the projected DHW (with the shaded DHW of this
-step), and the current location cover used by the location selection.
+step, converted to the effective DHW at the depth of each location), and the current
+location cover used by the location selection.
 
 # Arguments
 - `dhw_projection` : Projected DHW of each location. Overwritten.
@@ -341,6 +345,9 @@ step), and the current location cover used by the location selection.
 - `plan_horizon` : Number of timesteps to look ahead when projecting the DHW.
 - `tf` : Last timestep of the simulation, which cuts the projection window.
 - `tstep` : Current timestep.
+- `depth_med` : Median depth (m) of each location.
+- `eff_dhw_base`, `eff_dhw_mix` : Factors of the depth attenuation of the DHW (see
+    `effective_dhw_at_depth`).
 
 # Returns
 The in and out connectivity strengths of the locations, for the decision matrices.
@@ -357,13 +364,18 @@ function _update_guided_state!(
     C_cover_t::AbstractArray{<:Real,3},
     plan_horizon::Int64,
     tf::Int64,
-    tstep::Int64
+    tstep::Int64,
+    depth_med::AbstractVector{<:Real},
+    eff_dhw_base::Float64,
+    eff_dhw_mix::Float64
 )::Tuple{Vector{Float64},Vector{Float64}}
     # Use modified projected DHW (may have been affected by shading)
     dhw_p .= dhw_scen
     dhw_p[tstep, :] .= dhw_t
     dhw_projection .= weighted_projection(
-        dhw_p, tstep, plan_horizon, tf; cap=decision.CRITERIA_INPUT_CAPS.heat_stress
+        dhw_p, tstep, plan_horizon, tf;
+        cap=decision.CRITERIA_INPUT_CAPS.heat_stress,
+        depth=depth_med, eff_dhw_base, eff_dhw_mix
     )
 
     # Determine connectivity strength weighting by area.
@@ -878,28 +890,13 @@ function _apply_disturbances!(
 end
 
 """
-    _step_cots!(cots, Ycots, Ycots_bc, C_cover_t, tstep, year)
-
-One year of the built-in COTS life cycle and its grazing on coral (reduces `C_cover_t`),
-then larval dispersal between locations and larvae arriving from outside the domain.
-Does nothing when COTS is off (`cots` is `nothing`).
-"""
-function _step_cots!(cots, Ycots, Ycots_bc, C_cover_t, tstep::Int64, year::Int64)
-    # COTS: one year of the COTS life cycle and its grazing on coral, then larval
-    # dispersal between locations and larvae arriving from outside the domain
-    cots_step!(cots, C_cover_t, tstep, year)
-    log_cots!(Ycots, Ycots_bc, cots, tstep)
-
-    return nothing
-end
-
-"""
     _step_submodel_hooks!(slots, cover_before, C_cover_t, dhw_t, vec_abs_k, tstep, year)
 
-Submodels attached to the domain, in attach order, at the `AfterDisturbances` phase:
-they may only reduce `C_cover_t`, checked per cell against the snapshot `cover_before`
-taken just before the phase. Only called when submodels are attached. `@noinline` keeps
-the hooks (specialised per submodel combination) out of the compiled time loop.
+Submodels of the run, in order (COTS first, then those attached to the domain), at the
+`AfterDisturbances` phase: they may only reduce `C_cover_t`, checked per cell against the
+snapshot `cover_before` taken just before the phase. Only called when a submodel is active.
+`@noinline` keeps the hooks (specialised per submodel combination) out of the compiled time
+loop.
 """
 @noinline function _step_submodel_hooks!(
     slots::Tuple, cover_before, C_cover_t, dhw_t, vec_abs_k, tstep::Int64, year::Int64

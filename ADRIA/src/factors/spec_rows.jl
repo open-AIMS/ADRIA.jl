@@ -1,4 +1,4 @@
-using ADRIAinterfaces: ParamSpec
+using ADRIAinterfaces: ADRIAinterfaces, ParamSpec
 
 """
 `ParamSpec` kind => `ptype` of the parameter table.

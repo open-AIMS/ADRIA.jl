@@ -8,6 +8,7 @@ using ADRIA:
     DataCube,
     Domain,
     EcoModel,
+    effective_dhw_at_depth,
     farthest_point_ordering,
     GBRMPA_ZONE_KEYS,
     n_locations,

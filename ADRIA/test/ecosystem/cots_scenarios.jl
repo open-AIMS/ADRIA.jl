@@ -112,7 +112,7 @@ end
         # Separated recruitment needs annual reef connectivity, which Test_domain lacks
         bad.cots_separated_recruitment[2] = 1
         err = try
-            ADRIA.validate_cots_settings(dom, bad)
+            ADRIA._validate_submodels(dom, bad)
             nothing
         catch e
             e
@@ -125,11 +125,11 @@ end
         # Outside outbreak supply needs separated recruitment
         bad.cots_separated_recruitment[2] = 0
         bad.cots_external_outbreak_production[2] = 10.0
-        @test_throws "needs separated recruitment" ADRIA.validate_cots_settings(dom, bad)
+        @test_throws "needs separated recruitment" ADRIA._validate_submodels(dom, bad)
 
         # Scenarios with COTS off are not checked
         bad.cots_on[2] = 0
-        @test isnothing(ADRIA.validate_cots_settings(dom, bad))
+        @test isnothing(ADRIA._validate_submodels(dom, bad))
     end
 
     # Last, as it changes the domain: a COTS factor can be opened up for sampling

@@ -93,6 +93,62 @@ end
     base = ADRIA.run_scenario(dom, row)
     @test base.submodel_logs == (;)
 
+    @testset "COTS runs as a submodel through the hooks" begin
+        # Implicit and first, without being attached; active only with cots_on = 1
+        subs = ADRIA._run_submodels(dom)
+        @test subs[1].model isa ADRIA.CotsSubmodel && length(subs) == 1
+        @test isempty(ADRIA.attached_submodels(dom))
+
+        on = scens[2:2, :]
+        on.cots_on .= 1.0
+        res = ADRIA.run_scenario(dom, on[1, :])
+        @test keys(res.submodel_logs) == (:cots,)
+        @test size(res.submodel_logs.cots.pop) == (tf, 3, dom.coral_growth.n_locs)
+        @test size(res.submodel_logs.cots.condition) == (tf, dom.coral_growth.n_locs)
+        @test any(!=(0.0), res.submodel_logs.cots.pop)
+
+        # A COTS-off scenario has no active submodel; the COTS cache is not prepared
+        @test isempty(
+            ADRIA._init_submodels(
+                dom, ADRIA.DataCube(Vector(row); factors=names(row)), names(row),
+                ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row)), Random.Xoshiro(1)
+            )
+        )
+        @test isnothing(ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row))[1])
+        @test !isnothing(ADRIA._prepare_submodels(dom, on)[1])
+
+        # The shared cache reaches the scenario's COTS state
+        ps = ADRIA.DataCube(Vector(on[1, :]); factors=names(on))
+        caches = ADRIA._prepare_submodels(dom, on)
+        cslots = ADRIA._init_submodels(dom, ps, names(on), caches, Random.Xoshiro(1))
+        @test length(cslots) == 1 && cslots[1].state.conn === caches[1]
+
+        # The habitable fraction from the context reaches the COTS state
+        pc = copy(on)
+        pc.cots_per_capita_consumption .= 1.0
+        pcs = ADRIA._init_submodels(
+            dom, ADRIA.DataCube(Vector(pc[1, :]); factors=names(pc)), names(pc),
+            ADRIA._prepare_submodels(dom, pc), Random.Xoshiro(1)
+        )
+        @test pcs[1].state.habitable_fraction == Float64.(ADRIA.location_k(dom))
+
+        # COTS on without a prepared cache is an error, not a silent skip
+        @test_throws "COTS cache not prepared" ADRIA._init_submodels(
+            dom, ps, names(on), ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row)),
+            Random.Xoshiro(1)
+        )
+    end
+
+    @testset "logs of COTS and an attached submodel, COTS first" begin
+        d3 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA._attach_submodel!(d3, ShrinkMock(0.1))
+        on = scens[2:2, :]
+        on.cots_on .= 1.0
+        res = ADRIA.run_scenario(d3, on[1, :])
+        @test keys(res.submodel_logs) == (:cots, :shrink_mock)
+        @test any(!=(0.0), res.submodel_logs.cots.pop)
+    end
+
     @testset "submodel names are checked at attach time" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA._attach_submodel!(d2, NamedMock(:one))
@@ -419,7 +475,7 @@ end
         @test st.conn === d2.conn.data
         @inferred ADRIAinterfaces.init_state(m, ctx, (;), Random.Xoshiro(1))
         cov = zeros(ctx.n_groups, ctx.n_sizes, ctx.n_locs)
-        v = ADRIAinterfaces.CoralStepView(cov, zeros(ctx.n_locs), ctx.location_k)
+        v = ADRIAinterfaces.CoralStepView(cov, zeros(ctx.n_locs), ctx.habitable_area)
         step_conn(m, st, ctx, v) = ADRIAinterfaces.step!(
             m, ADRIAinterfaces.AfterDisturbances(), st, ctx, v, 2, 2001
         )
@@ -497,20 +553,21 @@ end
 
     @testset "fixed-seed checksum of a short run (detached)" begin
         # Total of the raw cover array of scenario 2 of a seeded 4-scenario sample on
-        # Test_domain RCP 45 (75 timesteps). Generated from the current code (7490170f
-        # plus Stage 0): a change here means simulation results changed, which needs a
-        # deliberate decision; update the value only for an intended result change.
+        # Test_domain RCP 45 (75 timesteps). A change here means simulation results
+        # changed, which needs a deliberate decision; update the value only for an
+        # intended result change.
         # Not exact on purpose: the last digits can differ across Julia versions (the previous
         # value differed in the last digit between 1.12.7 and 1.13.4); rtol 1e-10 is far above
         # that and far below any real result change. The regression harness (test/regression)
-        # is the exact, same-version gate. Regenerated (1.13.4) when the criteria weights gained
-        # the `out_spread` factors, which changed the seeded sample, not the model results.
+        # is the exact, same-version gate. Regenerated on 1.13.4 at main 47aa93686, whose
+        # seeded sample and results had drifted (wave_stress removed, criteria caps added);
+        # main and the COTS-on-hooks branch give the same value.
         old_rng = copy(Random.default_rng())
         Random.seed!(42)
         s42 = ADRIA.sample(dom, 4)
         copy!(Random.default_rng(), old_rng)
         res = ADRIA.run_scenario(dom, s42[2, :])
         @test size(res.raw) == (75, 5, 7, 10)
-        @test isapprox(sum(res.raw), 147.92167157590535; rtol=1e-10)
+        @test isapprox(sum(res.raw), 161.62247448367725; rtol=1e-10)
     end
 end
