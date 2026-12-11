@@ -117,7 +117,7 @@ sub-component definition therefore changes the table of every Domain created aft
 The table is a `SpecStore` (`src/spec_table.jl`) wrapping a `DataFrame` with one row per factor, in
 component order (`EnvironmentalLayer`, `Intervention`, `CAqCriteriaWeights`, `FogCriteriaWeights`,
 `LvMCriteriaWeights`, `DepthThresholds`, `Coral`, `GrowthAcceleration`, `DepthAttenuation`,
-`LowDHWBleaching`, `CotsParams`). Its columns are `component`, `fieldname`, `val` (always `Float64`),
+`LowDHWBleaching`), followed by the parameters of the submodels attached with `attach!`, one component per submodel in attach order. Its columns are `component`, `fieldname`, `val` (always `Float64`),
 `ptype`, `dist`, `dist_params`, `default_dist_params`, `direction` (criteria weights only), `name` and
 `description`; `model_spec` adds `lower_bound`, `upper_bound` and `is_constant`. Calibration overrides are
 applied while the rows are built. `update_params!` matches by factor name and errors on unknown names.

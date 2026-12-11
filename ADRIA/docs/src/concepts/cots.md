@@ -5,25 +5,42 @@ location, which grazes coral each year. The population model lives in the
 [COTSMod.jl](https://github.com/open-AIMS/COTSMod.jl) package. ADRIA passes it the coral
 cover, takes back the coral it ate, and logs the COTS state.
 
-The submodel is **off by default**. With it off, ADRIA runs the coral-only model, and
-results are identical to versions of ADRIA without COTS.
+COTS is an ordinary submodel that you **attach** to a domain. A domain without it runs the
+coral-only model, and results are identical to versions of ADRIA without COTS.
 
-Internally COTS runs through the same submodel hooks as any other submodel
-(`ADRIAinterfaces`): it validates its settings, prepares its connectivity, steps after the
-year's disturbances and declares its own logs.
+COTS runs through the same submodel hooks as any other submodel (`ADRIAinterfaces`): it
+validates its settings, prepares its connectivity, steps after the year's disturbances and
+declares its own logs. Its parameters are added to the domain's parameter table when it is
+attached.
 
-## Switching it on
+## Attaching it
 
-COTS is controlled by the `cots_on` factor (0 = off, 1 = on). Like the coral components, all
-COTS factors are fixed by default in `sample()`. Set them in the scenario table, or fix
-them on the domain before sampling:
+Attach the submodel to a fresh domain with `attach!`. It then runs in every scenario of that
+domain. Like the coral components, all COTS factors are fixed by default in `sample()`; they
+are columns of the scenario table, which must be sampled from the domain after attaching:
 
 ```julia
 dom = ADRIA.load_domain("path/to/domain", "45")
-ADRIA.fix_factor!(dom; cots_on=1)
+ADRIA.attach!(dom, ADRIA.CotsSubmodel())
 scens = ADRIA.sample(dom, 16)
 rs = ADRIA.run_scenarios(dom, scens, "45")
 ```
+
+Values and ranges are set with `overrides`: a scalar holds the factor at that value;
+`[nominal, lo, hi]` makes it a sampling range around a nominal value; a `Dict` with
+`:nominal`, `:dist` and `:dist_params` also sets the distribution. The overrides are recorded
+in the result set's provenance.
+
+```julia
+ADRIA.attach!(
+    dom, ADRIA.CotsSubmodel();
+    overrides=Dict(:cots_juvenile_predation => 1.0, :cots_bh_a => [1.5, 1.0, 2.0])
+)
+```
+
+COTS is on in every scenario of a domain it is attached to. To compare runs with and without
+COTS, run a domain without it and one with it, and combine the result sets with
+`ADRIA.combine_results`: the logs of the one without COTS are `NaN` in the combined set.
 
 ## What happens each year
 
@@ -47,12 +64,11 @@ scenario's own random number generator, so it is reproducible.
 
 ## Factors
 
-The `CotsParams` component holds every COTS setting as a model factor, so each one is
-recorded in the scenario table and the result set.
+The `cots` component of the parameter table holds every COTS setting as a model factor, so
+each one is recorded in the scenario table and the result set.
 
 | Group | Factors |
 | --- | --- |
-| switch | `cots_on` |
 | recruitment | `cots_bh_a`, `cots_bh_b`, `cots_ricker_a`, `cots_ricker_b`, `cots_allee_threshold`, `cots_fecundity_gate` |
 | mortality and starvation | `cots_mortality_recruit`, `cots_mortality_juvenile`, `cots_mortality_adult`, `cots_starvation_max_fraction`, `cots_max_food_cover`, `cots_starvation_exponent`, `cots_condition_timescale` |
 | feeding | `cots_consumption_rate_fast`, `cots_consumption_rate_slow`, `cots_handling_time`, `cots_consumption_exponent_fast`, `cots_consumption_exponent_slow` |
@@ -70,30 +86,29 @@ placeholders for sampling, not evidence-derived ranges.
 
 ### Calibrated values
 
-Calibrated values can be read from the same calibration NetCDF as the coral parameters
-(`calib_params_fn` in `load_domain`). Store them in a variable named `cots` with one
-dimension, `cots_param`, whose labels are the factor names. Values are matched by label,
-and factors missing from the file keep their defaults.
+Calibrated COTS values are given as `overrides` of `attach!`. A calibration NetCDF
+(`calib_params_fn` in `load_domain`) that holds a `cots` variable is refused with an error that
+points to `overrides`.
 
 ### Random seeds
 
 When `ADRIA_RNG_SEED` is not set, ADRIA derives each scenario's seed from the sum of its
-parameter values. The COTS factors are left out of that sum, so adding the COTS component
-does not change the seed, or the results, of any coral-only scenario. The one exception is
-`cots_larval_conn_seed`, which seeds its own generator for the annual-matrix draws.
+parameter values. The parameters of attached submodels are left out of that sum, so attaching
+COTS does not change a scenario's seed. `cots_larval_conn_seed` seeds its own generator for
+the annual-matrix draws.
 
 ## Outputs
 
-When at least one scenario has `cots_on = 1`, the result set holds two extra logs, in the
-`cots` group of its submodel logs (`rs.logs.cots`):
+When COTS is attached, the result set holds two extra logs, in the `cots` group of its
+submodel logs (`rs.logs.cots`):
 
 - `rs.logs.cots.pop`: COTS density by age class (recruits, juveniles, adults), with dimensions
   timesteps x age class x locations x scenarios, in COTS per hectare;
 - `rs.logs.cots.condition`: COTS body condition, with dimensions timesteps x locations x
   scenarios.
 
-Scenarios with COTS off hold zeros in these logs. When no scenario runs COTS, the logs are
-not created and `rs.logs` is empty.
+Without COTS (and any other submodel with logs), the logs are not created and `rs.logs` is
+empty. In a combined result set, scenarios from a source without COTS hold `NaN`.
 
 The logs are stored in a Zarr subgroup of the `logs` group (`logs/cots/pop`,
 `logs/cots/condition`): every subgroup of `logs` is a submodel and its arrays are that

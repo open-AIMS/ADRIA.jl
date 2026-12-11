@@ -216,11 +216,11 @@ same domain) into one store. The sources need not have the same factors or logs:
 - **Submodel logs** (`rs.logs.<submodel>.<log>`), such as the COTS logs: the union of the
   (submodel, log) pairs of the sources is concatenated along scenarios; logs of different
   submodels never mix, even with the same name. Scenarios from a source without the log are
-  `NaN`, which tells them apart from scenarios that ran with the model off (zeros).
+  `NaN`, which tells them apart from scenarios that ran the model (whose logs are finite).
 - **Model specification:** `ADRIA.model_specs(rs)` holds the specification of every source
   (in order), `ADRIA.provenance(rs)` what produced each source (versions of ADRIA, Julia and
   the submodel interface, the models that ran with their package versions, manifest
-  revisions and tree hashes, and parameter overrides, which are always empty today; `nothing` for a source
+  revisions and tree hashes, and the parameter overrides of `attach!`; `nothing` for a source
   stored before provenance was recorded) and
   `ADRIA.scenario_sources(rs)` the source of each scenario. `ADRIA.model_spec(rs)`
   is the union of the specifications. The first source wins for the value, distribution and
