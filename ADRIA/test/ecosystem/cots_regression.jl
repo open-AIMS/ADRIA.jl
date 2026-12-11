@@ -149,7 +149,7 @@ const EXPECTED = Dict{String,NTuple{3,Float64}}(
         pscens.cots_separated_recruitment[2:4] .= 1
         pscens.cots_larval_fecundity[2:4] .= 20.0
         pscens.cots_larval_conn_mode[3:4] .= [1, 2]
-        pscens.cots_larval_conn_seed[4] = 20260930  # the COTS-off run also has the package
+        pscens.cots_larval_conn_seed[4] = 20260930
         prs = run_in_scratch(pkg_dom, pscens)
         prs_off = run_in_scratch(pkg_dom_off, pkg)
         for i in 1:4

@@ -1023,13 +1023,13 @@ function run_model(
     _recruitment_col_sum_2d = reshape(_recruitment_col_sum, 1, n_locs)
     _permuted_buf = zeros(n_sizes, n_groups, n_locs)
 
-    # Submodels of the run (ADRIAinterfaces): COTS, if on, then those attached to the
-    # domain; `()` when none is active
+    # Submodels of the run (ADRIAinterfaces): those attached to the domain, in attach
+    # order; `()` when none is attached
     submodel_slots = _init_submodels(domain, param_set, factor_names, submodel_caches, rng)
     has_submodels = !isempty(submodel_slots)
 
     # Per-cell cover before the submodel phase, to enforce decrease-only; empty (no
-    # allocation of note, same type) when no submodel is active
+    # allocation of note, same type) when no submodel is attached
     submodel_cover_before = zeros(has_submodels ? size(C_cover_t) : (0, 0, 0))
 
     # State used by the growth phase (arrays are mutated in place by `_grow_corals!`)

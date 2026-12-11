@@ -271,7 +271,8 @@ component either. Parameter names must not already be factors of the domain, be 
 `mb_rate_scale`, `linear_extension_scale`, `iv_CAq_N`). Throws an
 `ArgumentError` for these and for an override naming a parameter the model does not
 declare or otherwise invalid, and a `DomainError` for an override outside the declared
-bounds.
+bounds. Errors of the model's own `load_inputs` (for `CotsSubmodel`, a malformed data
+package input) pass through unchanged.
 
 Attached parameters never enter the per-scenario random seed (see `set_random_seed`), and a
 scenario table without the columns of an attached model is refused by `run_scenarios`.

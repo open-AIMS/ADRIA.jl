@@ -167,9 +167,6 @@ end
     dom = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
     scens = ADRIA.sample(dom, 4)
     row = scens[2, :]
-    # ShrinkMock declares no parameters, so the scenarios need no extra columns for it
-    scens_m = scens
-    row_m = row
     tf = length(dom.env_layer_md.timeframe)
 
     @testset "no submodels attached by default" begin
@@ -215,7 +212,7 @@ end
         d3 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d3, ADRIA.CotsSubmodel())
         ADRIA.attach!(d3, ShrinkMock(0.1))
-        on = with_cots_columns(scens_m[2:2, :], d3)
+        on = with_cots_columns(scens[2:2, :], d3)
         res = ADRIA.run_scenario(d3, on[1, :])
         @test keys(res.submodel_logs) == (:cots, :shrink_mock)
         @test any(!=(0.0), res.submodel_logs.cots.pop)
@@ -224,7 +221,7 @@ end
         d4 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d4, ShrinkMock(0.1))
         ADRIA.attach!(d4, ADRIA.CotsSubmodel())
-        res4 = ADRIA.run_scenario(d4, with_cots_columns(scens_m[2:2, :], d4)[1, :])
+        res4 = ADRIA.run_scenario(d4, with_cots_columns(scens[2:2, :], d4)[1, :])
         @test keys(res4.submodel_logs) == (:shrink_mock, :cots)
     end
 
@@ -403,7 +400,7 @@ end
     @testset "logs of an attached submodel are stored in the result set" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d2, ShrinkMock(0.1))
-        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d2, scens_m[1:2, :], "45"))
+        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d2, scens[1:2, :], "45"))
         @test keys(rs.logs) == (:shrink_mock,)
         @test Set(keys(rs.logs.shrink_mock)) == Set((:mock_cover, :mock_calls))
 
@@ -458,13 +455,13 @@ end
         # frac = 0: multiplies by 1.0, identical to no submodel
         d0 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d0, ShrinkMock(0.0))
-        r0 = ADRIA.run_scenario(d0, row_m)
+        r0 = ADRIA.run_scenario(d0, row)
         @test isequal(r0.raw, base.raw)
 
         d1 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d1, ShrinkMock(frac))
         ADRIA.attach!(d1, obs)
-        r1 = ADRIA.run_scenario(d1, row_m)
+        r1 = ADRIA.run_scenario(d1, row)
         @test all(isfinite, r1.raw)
         @test all(>=(0.0), r1.raw)
         # Cover never exceeds the unreduced run's at the first step (same starting cover)
@@ -523,8 +520,8 @@ end
     @testset "run_scenario equals the matching slice of run_scenarios" begin
         d1 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d1, ShrinkMock(0.1))
-        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d1, scens_m, "45"))
-        single = ADRIA.run_scenario(d1, scens_m[3, :])
+        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d1, scens, "45"))
+        single = ADRIA.run_scenario(d1, scens[3, :])
         @test _rel_cover(single) == rs.outcomes[:relative_cover][scenarios = 3].data
 
         # and the reduction is visible against the run without the submodel (scenario 2)
@@ -619,9 +616,9 @@ end
         # validate/prepare) must stay a small fraction of the run's allocation
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d2, ShrinkMock(0.0))  # runs, leaves cover unchanged
-        ADRIA.run_scenario(d2, row_m)  # compile
+        ADRIA.run_scenario(d2, row)  # compile
         detached = @allocated ADRIA.run_scenario(dom, row)
-        attached = @allocated ADRIA.run_scenario(d2, row_m)
+        attached = @allocated ADRIA.run_scenario(d2, row)
         @test attached - detached < 0.02 * detached
     end
 

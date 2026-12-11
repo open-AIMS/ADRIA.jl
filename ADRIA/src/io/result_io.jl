@@ -222,8 +222,7 @@ end
 Create the logs of each submodel in `sub_specs` (`submodel name => LogSpecs`): one Float32
 Zarr array per `LogSpec`, with the scenario axis appended, chunked as one batch of scenarios
 per chunk, in a Zarr subgroup named after the submodel of the log group at `log_fn`
-(`logs/cots/pop`). Zero-filled unless `fill` is given (merged result sets use `NaN` for
-scenarios from sources lacking the log). Returns `(submodel = (log = array, ...), ...)`.
+(`logs/cots/pop`). Zero-filled unless `fill` is given (`setup_logs` passes `NaN`). Returns `(submodel = (log = array, ...), ...)`.
 The names of the submodels must be valid and not reserved (`core` and the names of the core
 logs, `CORE_LOG_NAMES`) and the log names of a submodel unique: an `ArgumentError` is
 thrown otherwise.
