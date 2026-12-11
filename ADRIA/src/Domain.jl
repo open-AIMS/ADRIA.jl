@@ -493,6 +493,65 @@ function set_Shd_target_locations!(domain::Domain, location_ids::Vector{String})
     return nothing
 end
 
+"""
+    set_zone_scores!(
+        domain::Domain, zone_scores::AbstractDict{<:AbstractString,<:Real}
+    )::Nothing
+
+Set the score of each GBRMPA zone, used by the `gbrmpa_zone` criterion. The scores are
+stored in `domain.sim_constants.zone_scores`, so they are saved with the results of a run.
+
+Zones that are not in `zone_scores` score 0. Use `"NA"` for reefs without a zone. An empty
+dictionary restores the default: every named zone scores 1.0 and reefs without a zone 0.0.
+If the domain has no `GBRMPA_zones` column in `loc_data`, a warning is issued and nothing
+is set.
+
+# Arguments
+- `domain` : Domain to modify
+- `zone_scores` : Zone name => score in [0, 1]
+
+# Throws
+`ArgumentError` if a score is outside [0, 1].
+
+# Example
+```julia
+dom = ADRIA.load_domain("path/to/domain")
+ADRIA.set_zone_scores!(
+    dom, Dict("Marine National Park Zone" => 1.0, "Habitat Protection Zone" => 0.6)
+)
+```
+"""
+function set_zone_scores!(
+    domain::Domain, zone_scores::AbstractDict{<:AbstractString,<:Real}
+)::Nothing
+    if !hasproperty(domain.loc_data, :GBRMPA_zones)
+        @warn "Domain has no `GBRMPA_zones` column in `loc_data`, zone scores are ignored"
+        return nothing
+    end
+
+    out_of_range = sort(string.([k for (k, v) in zone_scores if !(0.0 <= v <= 1.0)]))
+    if !isempty(out_of_range)
+        throw(
+            ArgumentError(
+                "Zone scores must be in [0, 1], got other values for: " *
+                join(out_of_range, ", ")
+            )
+        )
+    end
+
+    known = Set(string.(skipmissing(domain.loc_data.GBRMPA_zones)))
+    unknown = sort(collect(setdiff(Set(string.(keys(zone_scores))), known)))
+    if !isempty(unknown)
+        @warn "Zones not found in `GBRMPA_zones`: $(join(unknown, ", "))"
+    end
+
+    domain.sim_constants.zone_scores = Dict{String,Float64}(
+        string(k) => Float64(v) for (k, v) in zone_scores
+    )
+
+    return nothing
+end
+
 function _validate_iv_locations(domain::Domain, location_ids::Vector{String})::Nothing
     # Validate that all locations exist in domain
     invalid_locs = setdiff(location_ids, domain.loc_ids)

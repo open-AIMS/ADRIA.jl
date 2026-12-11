@@ -40,6 +40,11 @@ Base.@kwdef mutable struct SimConstants
         "Pink", "Green", "Yellow", "DarkBlue", "LightBlue"
     ]
 
+    # Score of each GBRMPA zone (zone name => score in [0, 1]) for the `gbrmpa_zone`
+    # criterion, see `set_zone_scores!`. Empty: every named zone scores 1.0 and reefs
+    # without a zone score 0.0.
+    zone_scores::Dict{String,Float64} = Dict{String,Float64}()
+
     ## Environmental parameters
     # # Bleaching stress and coral fecundity parameters
     # LPdhwcoeff::Float64 = 0.4  # shape parameters relating dhw affecting cover to larval production
@@ -62,4 +67,15 @@ Base.@kwdef mutable struct SimConstants
     max_larval_density::Vector{Float64} = Float64[
         12_500.0, 12_500.0, 12_500.0, 12_500.0, 12_500.0
     ]
+end
+
+function Base.show(io::IO, ::MIME"text/plain", sc::SimConstants)
+    println(io, "SimConstants")
+    field_names = fieldnames(SimConstants)
+    width = maximum(length ∘ string, field_names)
+    for name in field_names
+        println(io, "  ", rpad(string(name), width), " = ", repr(getfield(sc, name)))
+    end
+
+    return nothing
 end
