@@ -20,7 +20,7 @@ struct AttachedSubmodel
     inputs::Any
     overrides::Vector{Dict{String,Any}}
 end
-AttachedSubmodel(model::Submodel, inputs) =
+AttachedSubmodel(model::Submodel, inputs)::AttachedSubmodel =
     AttachedSubmodel(model, inputs, Dict{String,Any}[])
 
 """
@@ -115,6 +115,14 @@ function _domain_info(domain::Domain)::DomainInfo
 end
 
 """
+Substrings of factor names that the core model selects factors by (`occursin` in
+`run_model` and the sampling filters), so a submodel parameter may not contain them.
+"""
+const _CORE_FACTOR_PATTERNS = (
+    "growth_acceleration", "mb_rate_scale", "linear_extension_scale", "iv_CAq_N"
+)
+
+"""
     _resolve_override(model::Symbol, spec::ParamSpec, override)::NamedTuple
 
 Normalise and check one override of `spec` (parameter of submodel `model`) to
@@ -153,6 +161,7 @@ function _resolve_override(model::Symbol, spec::ParamSpec, override)::NamedTuple
         nominal = Float64(override)
         _, n = _spec_dist(spec)
         params = fill(nominal, n)
+        dist === :discrete_ordered && (params[3] = spec.dist_params[3])
     elseif override isa Union{AbstractVector,Tuple}
         (length(override) == 3 && all(x -> x isa Real, override)) || throw(
             ArgumentError(
@@ -188,8 +197,13 @@ function _resolve_override(model::Symbol, spec::ParamSpec, override)::NamedTuple
                 "(allowed: $(join(allowed, ", ")))"
             )
         )
-        params = Float64.(collect(o[:dist_params]))
-        nominal = Float64(get(o, :nominal, spec.default))
+        raw = collect(o[:dist_params])
+        nom = get(o, :nominal, spec.default)
+        (all(x -> x isa Real, raw) && nom isa Real) || throw(
+            ArgumentError("$who: `:nominal` and `:dist_params` must be numbers")
+        )
+        params = Float64.(raw)
+        nominal = Float64(nom)
     else
         throw(
             ArgumentError(
@@ -211,10 +225,29 @@ function _resolve_override(model::Symbol, spec::ParamSpec, override)::NamedTuple
             "$who: range ($lo, $hi) is outside the declared bounds ($blo, $bhi)"
         )
     )
+    (blo <= nominal <= bhi) || throw(
+        DomainError(
+            nominal,
+            "$who: nominal value $nominal is outside the declared bounds ($blo, $bhi)"
+        )
+    )
     lo <= nominal <= hi || throw(
         ArgumentError("$who: nominal value $nominal is outside the range ($lo, $hi)")
     )
+    if spec.kind === :integer && dist !== :uniform
+        all(isinteger, (nominal, lo, hi)) || throw(
+            ArgumentError(
+                "$who: nominal, lo and hi of an integer parameter must be whole numbers"
+            )
+        )
+    end
     if dist === :triang
+        (blo <= params[3] <= bhi) || throw(
+            DomainError(
+                params[3],
+                "$who: mode $(params[3]) is outside the declared bounds ($blo, $bhi)"
+            )
+        )
         lo <= params[3] <= hi ||
             throw(ArgumentError("$who: mode $(params[3]) is outside the range ($lo, $hi)"))
     elseif dist === :discrete_ordered
@@ -250,7 +283,9 @@ or bool parameter takes one of its declared levels only.
 
 Nothing is changed if an error is thrown. The name of the model must be valid, unique and
 not reserved (see [`_check_submodel_name`](@ref)); it may not be the name of a built-in
-component either. Parameter names must not already be factors of the domain. Throws an
+component either. Parameter names must not already be factors of the domain, be `RCP` or
+`env_block`, or contain a substring the core model selects factors by (`growth_acceleration`,
+`mb_rate_scale`, `linear_extension_scale`, `iv_CAq_N`). Throws an
 `ArgumentError` for these and for an override naming a parameter the model does not
 declare or otherwise invalid, and a `DomainError` for an override outside the declared
 bounds.
@@ -274,6 +309,17 @@ function attach!(
     isempty(dups) || throw(
         ArgumentError("Submodel `$name` declares parameters with the same name: $dups")
     )
+    reserved = [
+        n for n in names if n in (:RCP, :env_block) ||
+        any(pat -> occursin(pat, String(n)), _CORE_FACTOR_PATTERNS)
+    ]
+    isempty(reserved) || throw(
+        ArgumentError(
+            "Parameter name(s) $reserved of submodel `$name` are not allowed: they are " *
+            "reserved or contain a pattern the core model selects factors by " *
+            "($(join(_CORE_FACTOR_PATTERNS, ", ")))"
+        )
+    )
     clash = [n for n in names if haskey(store.row_of, n)]
     isempty(clash) || throw(
         ArgumentError(
@@ -282,7 +328,14 @@ function attach!(
         )
     )
 
-    unknown = [k for k in keys(overrides) if Symbol(k) ∉ names]
+    rows = try
+        spec_rows(specs)
+    catch err
+        err isa ArgumentError || rethrow()
+        throw(ArgumentError("Submodel `$name`: " * err.msg))
+    end
+
+    unknown = [k for k in keys(overrides) if !(Symbol(k) in names)]
     isempty(unknown) || throw(
         ArgumentError(
             "Submodel `$name` has no parameter(s) $(Symbol.(unknown)) to override; its " *
@@ -290,6 +343,9 @@ function attach!(
         )
     )
     ovr = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in overrides)
+    length(ovr) == length(overrides) || throw(
+        ArgumentError("Submodel `$name`: overrides name the same parameter more than once")
+    )
     resolved = Dict{Symbol,NamedTuple}(
         s.name => _resolve_override(name, s, ovr[s.name]) for
         s in specs if haskey(ovr, s.name)
@@ -299,7 +355,6 @@ function attach!(
         model, String(domain.env_layer_md.dpkg_path), _domain_info(domain)
     )
 
-    rows = spec_rows(specs)
     for (i, (fn, row)) in enumerate(rows)
         haskey(resolved, fn) || continue
         r = resolved[fn]
@@ -374,7 +429,7 @@ function _validate_submodels(domain::Domain, scens::DataFrame)::Nothing
     for a in attached_submodels(domain)
         missing_cols = [
             String(p.name) for
-            p in ADRIAinterfaces.parameters(a.model) if String(p.name) ∉ cols
+            p in ADRIAinterfaces.parameters(a.model) if !(String(p.name) in cols)
         ]
         isempty(missing_cols) || throw(
             ArgumentError(

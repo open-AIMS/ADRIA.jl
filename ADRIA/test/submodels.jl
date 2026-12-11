@@ -81,6 +81,32 @@ function ADRIAinterfaces.parameters(m::ClashMock)
 end
 
 """
+Submodel with one `:discrete_ordered` integer parameter (`do_step`, 0 to 5 in steps of 1).
+"""
+struct OrderedMock <: ADRIAinterfaces.Submodel end
+
+ADRIAinterfaces.submodel_name(::OrderedMock) = :ordered_mock
+function ADRIAinterfaces.parameters(::OrderedMock)
+    return [
+        ADRIAinterfaces.ParamSpec(
+            :do_step, 1.0, (0.0, 5.0); ptype="integer", dist=:discrete_ordered,
+            dist_params=[0.0, 5.0, 1.0]
+        )
+    ]
+end
+
+"""
+Submodel whose `load_inputs` throws.
+"""
+struct ThrowMock <: ADRIAinterfaces.Submodel end
+
+ADRIAinterfaces.submodel_name(::ThrowMock) = :throw_mock
+function ADRIAinterfaces.parameters(::ThrowMock)
+    return [ADRIAinterfaces.ParamSpec(:th_p, 0.5, (0.0, 1.0))]
+end
+ADRIAinterfaces.load_inputs(::ThrowMock, ::AbstractString) = error("no inputs")
+
+"""
 Submodel that records the `pm_real` value it is given by each scenario that initialises it.
 """
 struct ProbeMock <: ADRIAinterfaces.Submodel
@@ -731,6 +757,70 @@ end
         @test_throws ArgumentError ADRIA.attach!(d, ParamMock())
         @test length(ADRIA.attached_submodels(d)) == 1
         @test_throws "clash with factors" ADRIA.attach!(d, ClashMock(:pm_real))
+    end
+
+    @testset "attach! checks overrides and names more closely" begin
+        d = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ms0 = ADRIA.model_spec(d)
+        untouched() =
+            isempty(ADRIA.attached_submodels(d)) &&
+            isequal(ADRIA.model_spec(d), ms0)
+
+        # A scalar override of a discrete_ordered parameter keeps the declared step, also at 0
+        ADRIA.attach!(d, OrderedMock(); overrides=Dict(:do_step => 0.0))
+        r = ADRIA.model_spec(d)
+        r = r[r.fieldname .== :do_step, :][1, :]
+        @test r.val == 0.0 && collect(r.dist_params) == [0.0, 0.0, 1.0]
+        ADRIA._detach_submodels!(d)
+        @test untouched()
+
+        # String keys work, a parameter named twice does not
+        ADRIA.attach!(d, ParamMock(); overrides=Dict("pm_real" => 0.9))
+        @test ADRIA.model_spec(d)[end - 3, :val] == 0.9
+        ADRIA._detach_submodels!(d)
+        @test_throws "more than once" ADRIA.attach!(
+            d, ParamMock(); overrides=Dict(:pm_real => 0.1, "pm_real" => 0.2)
+        )
+        @test untouched()
+
+        # A nominal or mode outside the declared bounds is a DomainError
+        @test_throws DomainError ADRIA.attach!(
+            d, ParamMock(); overrides=Dict(:pm_tri => [2.0, 0.0, 1.0])
+        )
+        @test_throws DomainError ADRIA.attach!(
+            d, ParamMock();
+            overrides=Dict(
+                :pm_tri => Dict(:dist_params => [0.0, 1.0, 1.5], :nominal => 0.5)
+            )
+        )
+        # Non-numeric values and non-whole numbers for an integer parameter
+        @test_throws ArgumentError ADRIA.attach!(
+            d, ParamMock();
+            overrides=Dict(:pm_real => Dict(:dist_params => ["a", "b"]))
+        )
+        @test_throws "whole numbers" ADRIA.attach!(
+            d, ParamMock(); overrides=Dict(:pm_int => [4.5, 1.0, 6.0])
+        )
+        @test untouched()
+
+        # Names the core model selects factors by, and RCP
+        for bad in (:mb_rate_scale_adj, :my_iv_CAq_N, :RCP, :env_block)
+            @test_throws "not allowed" ADRIA.attach!(d, ClashMock(bad))
+        end
+
+        # `load_inputs` failing leaves the domain untouched
+        @test_throws ErrorException ADRIA.attach!(d, ThrowMock())
+        @test untouched()
+
+        # Two attached models are detached together, and the table and row index agree
+        ADRIA.attach!(d, ParamMock())
+        ADRIA.attach!(d, OrderedMock())
+        d2 = copy(d.spec_store)
+        ADRIA._detach_submodels!(d)
+        @test untouched()
+        @test length(d2.submodels) == 2 &&
+            DataFrames.nrow(d2.tbl) == DataFrames.nrow(ms0) + 5
+        @test all(d2.tbl.fieldname[i] == f for (f, i) in d2.row_of)
     end
 
     @testset "attached parameters never enter the random seed" begin
