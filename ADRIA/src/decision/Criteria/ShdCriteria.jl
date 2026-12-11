@@ -1,9 +1,6 @@
 const Shd_CRITERIA = (
     Criterion(:heat_stress; val=1.0),
-    Criterion(:connectivity; val=0.0),
-    Criterion(:coral_cover; val=0.0, direction=maximum),
-    Criterion(:priority; val=0.0),
-    Criterion(:zone; val=0.0)
+    Criterion(:coral_cover; val=0.0, direction=maximum)
 )
 
 _define_criteria_weights!(@__MODULE__, :Shd, "Shading", Shd_CRITERIA)

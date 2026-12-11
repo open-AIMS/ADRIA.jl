@@ -113,36 +113,6 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         bounds=_unit_bounds,
         name="Geographical Spread",
         description="Importance of geographically spreading the selected locations: locations are ranked by Farthest Point Sampling, so the highest ranked ones cover the domain evenly."
-    ),
-    :connectivity => (
-        val=1.0,
-        ptype="continuous",
-        dist=Uniform,
-        dist_params=(0.0, 1.0),
-        direction=maximum,
-        bounds=nothing,
-        name="Connectivity",
-        description="Importance of outgoing connectivity (i.e., providing larvae to other locations)."
-    ),
-    :priority => (
-        val=1.0,
-        ptype="continuous",
-        dist=Uniform,
-        dist_params=(0.0, 1.0),
-        direction=maximum,
-        bounds=nothing,
-        name="Predecessor Priority",
-        description="Importance of locations that provide larvae to priority locations."
-    ),
-    :zone => (
-        val=1.0,
-        ptype="continuous",
-        dist=Uniform,
-        dist_params=(0.0, 1.0),
-        direction=maximum,
-        bounds=nothing,
-        name="Zone Predecessor",
-        description="Importance of locations that provide larvae to priority (target) zones."
     )
 )
 
