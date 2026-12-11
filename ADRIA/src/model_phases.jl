@@ -328,7 +328,8 @@ end
     )::Tuple{Vector{Float64},Vector{Float64}}
 
 Guided scenarios only. Update, in place, the projected DHW (with the shaded DHW of this
-step, converted to the effective DHW at the depth of each location), and the current location cover used by the location selection.
+step, converted to the effective DHW at the depth of each location), and the current
+location cover used by the location selection.
 
 # Arguments
 - `dhw_projection` : Projected DHW of each location. Overwritten.

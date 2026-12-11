@@ -62,8 +62,8 @@ _unit_bounds(dom, params::YAXArray)::Tuple{Float64,Float64} = (0.0, 1.0)
 """
     _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
 
-Bounds of `heat_stress`, the projection of the depth-adjusted DHW (see `weighted_projection`):
-none to the highest depth-adjusted DHW of the scenarios, at most
+Bounds of `heat_stress`, the projection of the depth-adjusted DHW (see
+`weighted_projection`): none to the highest depth-adjusted DHW of the scenarios, at most
 `CRITERIA_INPUT_CAPS.heat_stress`.
 
 `heat_stress` is not a DHW but a weighted root mean square of the effective DHW at the depth
@@ -78,7 +78,8 @@ data.
 The effective DHW rises with the surface DHW and falls as `eff_dhw_base` or `eff_dhw_mix`
 rises, so the highest value any scenario can have is that of the highest DHW of each
 location with the lowest `eff_dhw_base` and `eff_dhw_mix` of `params`. This holds for every
-scenario of `params`, whatever its own attenuation factors.
+scenario of `params`, whatever its own attenuation factors, assuming DHW and attenuation
+factors of 0 or more, and that interventions during a run (e.g. shading) only lower the DHW.
 
 The DHW data depend on the RCP of the domain, so these bounds are for the RCP the domain is
 set to, and the bounds of a run are built once per RCP. The DHW considered are those of the

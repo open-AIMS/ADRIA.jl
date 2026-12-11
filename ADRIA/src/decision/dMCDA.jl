@@ -162,9 +162,9 @@ it never exceeds `cap`. A window of one timestep gives its value.
 
 If `depth` is given, each value is first converted to the effective DHW at the depth of its
 location (see `ADRIA.effective_dhw_at_depth`), and the `cap` applies to the converted values.
-The conversion is per timestep, before the projection, as it is not linear. It never
-increases a value, and leaves it as is for a location at or above 2 m or if `eff_dhw_base` or
-`eff_dhw_mix` is 0.
+The conversion is per timestep, before the projection, as it is not linear. For DHW and
+factors of 0 or more it never increases a value, and it leaves it as is for a location 2 m
+deep or less or if `eff_dhw_base` or `eff_dhw_mix` is 0.
 
 # Arguments
 - `env_data` : Environmental data (timesteps x locations)
@@ -198,7 +198,8 @@ function weighted_projection(
     env_slice = Matrix{Float64}(env_data[window, :])
     if !isnothing(depth)
         env_slice .= effective_dhw_at_depth.(
-            env_slice, Float64.(depth)', Float64(eff_dhw_base), Float64(eff_dhw_mix)
+            env_slice, convert(AbstractVector{Float64}, depth)', Float64(eff_dhw_base),
+            Float64(eff_dhw_mix)
         )
     end
 
