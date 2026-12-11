@@ -142,23 +142,6 @@ ADRIA.decision.mcda_method_names()
 ADRIA.set_factor_bounds!(dom, :guided, (0.0, 1.0))  # unguided or guided only, no counterfactual
 ADRIA.set_factor_bounds!(dom, :mcda_method, ("COCOSO",))
 
-# ## Scoring locations by GBRMPA zone
-#
-# The `gbrmpa_zone` criterion of the guided interventions (e.g. `iv_CAq_gbrmpa_zone`) favours
-# locations by the GBRMPA zone they belong to. Its weight is 0 by default, so it has no effect
-# until it is given a weight. Each zone has a score between 0 and 1, kept in
-# `dom.sim_constants.zone_scores`, so the scores used are saved with the results of a run.
-#
-# By default every zone scores 1.0 and locations without a zone score 0.0. Only the zones
-# given to `set_gbrmpa_zone_scores!` change, the others keep their score. The criterion
-# needs a `GBRMPA_zones` column in the location data of the domain, which regional-scale
-# domains do not have. Without it, a warning is issued and the criterion is ignored.
-
-dom = ADRIA.load_domain("path to domain data package", "<RCP>")
-
-## Score of each zone (zone => score), by default 1.0 for every zone and 0.0 for `:no_zone`
-dom.sim_constants.zone_scores
-
 ## Prefer Marine National Park zones, and give Habitat Protection zones a lower score
 ADRIA.set_gbrmpa_zone_scores!(
     dom,
