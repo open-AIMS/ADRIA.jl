@@ -562,7 +562,7 @@ zone that is not in `GBRMPA_ZONE_KEYS` scores 0, with a warning (once).
 # Arguments
 - `zones` : GBRMPA zone of each reef
 - `zone_scores` : Zone key => score in [0, 1], see `ADRIA.GBRMPA_ZONE_KEYS` and
-    `ADRIA.set_zone_scores!`
+    `ADRIA.set_gbrmpa_zone_scores!`
 
 # Returns
 Scores in [0, 1].

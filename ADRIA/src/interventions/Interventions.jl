@@ -345,13 +345,25 @@ function year_start_factors(dom::Domain)::DataFrame
 end
 
 """
-    _gbrmpa_zone_scores(domain::Domain, pref)::Vector{Float64}
+    _gbrmpa_zone_scores(
+        domain::Domain, pref::decision.DecisionPreferences
+    )::Vector{Float64}
 
 Score of every location for the `gbrmpa_zone` criterion. Domains without a `GBRMPA_zones`
 column (e.g. cluster-scale domains) score all zero, so the criterion is ignored, with a
 warning (once) if it has a weight.
+
+# Arguments
+- `domain` : Domain with the zone of each location (`loc_data.GBRMPA_zones`) and the score of
+    each zone (`sim_constants.zone_scores`)
+- `pref` : Decision preferences of the intervention, to read the weight of `gbrmpa_zone`
+
+# Returns
+Score in [0, 1] of each location of `domain`.
 """
-function _gbrmpa_zone_scores(domain::Domain, pref)::Vector{Float64}
+function _gbrmpa_zone_scores(
+    domain::Domain, pref::decision.DecisionPreferences
+)::Vector{Float64}
     if !hasproperty(domain.loc_data, :GBRMPA_zones)
         zone_weight = pref.weights[findfirst(==(:gbrmpa_zone), pref.names)]
         if zone_weight > decision.ZERO_WEIGHT_TOL
