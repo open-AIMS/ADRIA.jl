@@ -154,7 +154,7 @@ function run_scenarios(
     # Fail before running anything if a scenario needs inputs the domain lacks
     _validate_submodels(dom, scens)
     # `prepare` once per run; the caches are shared read-only by all scenarios and threads
-    submodel_caches = _prepare_submodels(dom)
+    submodel_caches = _prepare_submodels(dom, scens)
 
     # Sort RCPs so the dataframe order match the output filepath
     RCP = sort(RCP)
@@ -546,10 +546,9 @@ function run_model(
     # Submodels of the run: COTS and those attached to the domain. Called directly (not
     # through `run_scenarios`), validate and prepare in-line, like `sim_cache`.
     if isnothing(submodel_caches)
-        _validate_submodels(
-            domain, DataFrame(permutedims(Vector(param_set.data)), factor_names)
-        )
-        submodel_caches = _prepare_submodels(domain)
+        scen_row = DataFrame(permutedims(Vector(param_set.data)), factor_names)
+        _validate_submodels(domain, scen_row)
+        submodel_caches = _prepare_submodels(domain, scen_row)
     end
 
     rng = set_random_seed(param_set; excluded=_submodel_seed_excluded(domain))
@@ -1030,7 +1029,7 @@ function run_model(
     has_submodels = !isempty(submodel_slots)
 
     # Per-cell cover before the submodel phase, to enforce decrease-only; empty (no
-    # allocation of note, same type) when nothing is attached
+    # allocation of note, same type) when no submodel is active
     submodel_cover_before = zeros(has_submodels ? size(C_cover_t) : (0, 0, 0))
 
     # State used by the growth phase (arrays are mutated in place by `_grow_corals!`)

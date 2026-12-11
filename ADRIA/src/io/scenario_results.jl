@@ -179,8 +179,8 @@ scenario that has COTS off.
 
 This is the `submodel_logs` entry of the collected scenario results, which is written to
 the result store. The `submodel_logs` that `run_model` returns hold the log buffers of
-every active submodel (see [`_submodel_logs`](@ref)); those of attached submodels other
-than COTS are not stored yet.
+every active submodel (see [`_submodel_logs`](@ref)); those of attached submodels are
+not stored yet.
 """
 function _cots_log_results(domain::Domain, result_set)::NamedTuple
     logs = get(result_set.submodel_logs, COTS_LOG_GROUP, nothing)

@@ -66,8 +66,10 @@ abstract type Phase end
 
 The only phase currently called. It happens in each timestep after the core model's
 disturbances (bleaching and cyclone mortality) and before survival is propagated to the
-coral groups. Order within the phase: core disturbances, then submodels in attach order,
-then survival propagation.
+coral groups. Order within the phase: core disturbances, then the submodels the host runs,
+then survival propagation. The order of the submodels is up to the host and may change
+(for example when COTS moves out of ADRIA); because each submodel sees the cover left by
+the ones before it, the order can affect results, so do not rely on a position.
 
 At this phase a submodel may only reduce coral cover (see [`CoralStepView`](@ref)).
 """
@@ -414,7 +416,8 @@ init_state(::Submodel, ::SubmodelContext, ::NamedTuple, ::AbstractRNG) = nothing
 Advance the submodel for one timestep at `phase` (only called for phases in
 [`phases`](@ref)). May mutate `state`, and `cover(view)` as the phase's contract allows
 (decrease only at [`AfterDisturbances`](@ref)); must not mutate anything else, including
-`ctx`. Called in attach order. Default: no-op.
+`ctx`. The order in which submodels are stepped within a phase is up to the host and
+can affect results: do not rely on it. Default: no-op.
 """
 function step!(
     ::Submodel, ::Phase, state, ::SubmodelContext, ::CoralStepView, tstep::Int, year::Int
@@ -426,8 +429,8 @@ end
     record!(sm::Submodel, bufs::NamedTuple, state, tstep::Int)::Nothing
 
 Called once per timestep for every active submodel, after all submodels' [`step!`](@ref)
-calls at [`AfterDisturbances`](@ref) of that timestep (so: all steps in attach order, then all
-records in attach order), whether or not the submodel lists any phase. Writes the timestep's
+calls at [`AfterDisturbances`](@ref) of that timestep (so: all steps, then all records,
+each in the host's run order), whether or not the submodel lists any phase. Writes the timestep's
 values into `bufs`, the buffers allocated for this submodel from [`log_specs`](@ref).
 Must not mutate coral cover. Default: no-op.
 """

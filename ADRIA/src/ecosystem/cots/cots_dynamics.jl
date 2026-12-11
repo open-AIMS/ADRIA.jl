@@ -189,7 +189,7 @@ function ADRIAinterfaces.init_state(
         nothing
     # Per-capita grazing converts adults per hectare into habitable-cover fractions
     habitable_fraction =
-        params.cots_per_capita_consumption == 1 ? copy(ctx.habitable_fraction) : nothing
+        params.cots_per_capita_consumption == 1 ? ctx.habitable_fraction : nothing
 
     return CotsState(
         models,
@@ -206,12 +206,22 @@ function ADRIAinterfaces.init_state(
     )
 end
 
+"""
+    ADRIAinterfaces.log_specs(::CotsSubmodel, ctx)::Vector{LogSpec}
+
+The COTS logs (see [`cots_group_log_specs`](@ref)), sized to the run's timeframe and locations.
+"""
 function ADRIAinterfaces.log_specs(
     ::CotsSubmodel, ctx::ADRIAinterfaces.SubmodelContext
 )::Vector{ADRIAinterfaces.LogSpec}
     return cots_group_log_specs(ctx.tf, ctx.n_locs)
 end
 
+"""
+    ADRIAinterfaces.step!(::CotsSubmodel, ::AfterDisturbances, state, ctx, view, tstep, year)
+
+Advance the COTS population one year and apply its grazing to the cover in `view`.
+"""
 function ADRIAinterfaces.step!(
     ::CotsSubmodel, ::ADRIAinterfaces.AfterDisturbances, state::CotsState,
     ::ADRIAinterfaces.SubmodelContext, view::ADRIAinterfaces.CoralStepView, tstep::Int,

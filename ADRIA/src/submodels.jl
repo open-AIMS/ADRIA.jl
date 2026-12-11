@@ -1,7 +1,7 @@
 # Plumbing that lets the run loop call the hooks of ADRIAinterfaces on the submodels of a
 # domain: the implicit COTS submodel, then those attached to the domain. Interim: there is
 # no public attach API yet (see `_attach_submodel!`). With COTS off and no submodel
-# attached, nothing runs and the run is unchanged (no extra RNG draws, no extra allocations).
+# attached, no hook runs and the run is unchanged (no extra RNG draws).
 
 using TOML: TOML
 using ADRIAinterfaces: ADRIAinterfaces
@@ -166,15 +166,32 @@ end
 
 """
     _prepare_submodels(domain::Domain)::Vector{Any}
+    _prepare_submodels(domain::Domain, scens::DataFrame)::Vector{Any}
 
-Call `prepare` of each submodel of the run, COTS included (once per run). The caches are shared, read-only,
-by all scenarios and threads.
+Call `prepare` of each submodel of the run, COTS included (once per run). The caches are
+shared, read-only, by all scenarios and threads. With `scens`, the cache of a submodel no
+scenario uses is `nothing` (see [`_needed`](@ref)), so a COTS-off run pays nothing for COTS.
 """
 function _prepare_submodels(domain::Domain)::Vector{Any}
+    return _prepare_submodels(domain, nothing)
+end
+function _prepare_submodels(domain::Domain, scens::Union{Nothing,DataFrame})::Vector{Any}
     return Any[
-        ADRIAinterfaces.prepare(a.model, _submodel_context(domain, a))
+        _needed(a.model, scens) ?
+        ADRIAinterfaces.prepare(a.model, _submodel_context(domain, a)) : nothing
         for a in _run_submodels(domain)
     ]
+end
+
+"""
+    _needed(model::Submodel, scens)::Bool
+
+Whether any scenario in `scens` can run `model`. Attached submodels are always needed;
+COTS is needed only if some scenario has `cots_on` = 1 (always, if `scens` is `nothing`).
+"""
+_needed(::Submodel, scens)::Bool = true
+function _needed(::CotsSubmodel, scens::DataFrame)::Bool
+    return "cots_on" in names(scens) && any(==(1), scens.cots_on)
 end
 
 # Factors excluded from the random seed by the attached submodels.
@@ -210,13 +227,12 @@ end
 """
     _init_submodels(domain, param_set, factor_names, caches, rng)::Tuple
 
-Per scenario: for each submodel of the run (see [`_run_submodels`](@ref)) that is `active` for this scenario, build its
-context, allocate its logs and call `init_state`. Returns a tuple of slots (empty when
-nothing is attached, which costs nothing).
+Per scenario: for each submodel of the run (see [`_run_submodels`](@ref)) that is `active`
+for this scenario, build its context, allocate its logs and call `init_state`. Returns a
+tuple of slots (empty when no submodel is active).
 """
 function _init_submodels(
-    domain::Domain, param_set::YAXArray, factor_names, caches::Union{Nothing,Vector{Any}},
-    rng
+    domain::Domain, param_set::YAXArray, factor_names, caches::Vector{Any}, rng
 )::Tuple
     subs = _run_submodels(domain)
     slots = []
@@ -269,7 +285,7 @@ end
     _step_submodels!(slots, phase, view, tstep, year)::Nothing
 
 Phase hook position: after core disturbances (bleaching, cyclones), before survival is
-propagated. Submodels step in attach order, then record.
+propagated. Submodels step in run order (COTS first, then attach order), then record.
 
 Function barrier: `slots` is only known as an abstract `Tuple` in `run_model`, so each call
 to these hooks is a dynamic dispatch. The callee is compiled for the concrete slot types
@@ -299,15 +315,14 @@ end
 
 Enforce the submodel contract that cover may only decrease: per cell, `after <= before`
 (exact), where `before` is the cover snapshot taken just before the submodel phase.
-Only called when submodels are attached. The comparison is exact on purpose, so a
+Only called when a submodel is active (COTS included). The comparison is exact on purpose, so a
 submodel that rescales cover must not round a value up by even one ulp. NaN and negative
 values also fail.
 
-Caveat (Stage 3a, COTS onto the hooks): if the host ever handed over a negative value (it
-currently does not), this check fails whatever the submodel does, since clamping it up to
-`0.0` is an increase and leaving it is negative. Today COTSMod's
-`clamp!(C_cover_t, 0.0, 1.0)` silently repairs such values on the unchecked COTS path; on
-the hook path the same input would raise here instead.
+Caveat: if the host ever handed over a negative value (it currently does not), this check
+fails whatever the submodel does, since clamping it up to `0.0` is an increase and leaving
+it is negative. COTSMod's `clamp!(C_cover_t, 0.0, 1.0)` would then raise here, rather than
+silently repair the value.
 """
 @noinline function _check_decrease_only(
     before::AbstractArray{Float64,3}, after::AbstractArray{Float64,3}, tstep::Int

@@ -30,6 +30,8 @@ end
         @test parameters(sm) == ParamSpec[]
         @test load_inputs(sm, "somewhere") === nothing
         @test load_inputs(sm, "somewhere", DomainInfo(["a"], [2000])) === nothing
+        # The three-argument method falls back to a model's two-argument method
+        @test load_inputs(ShrinkMock(0.1), "p", DomainInfo(["a"], [2000])) == (; path="p")
         @test validate(sm, nothing, nothing) === nothing
         @test prepare(sm, ctx) === nothing
         @test active(sm, (;))

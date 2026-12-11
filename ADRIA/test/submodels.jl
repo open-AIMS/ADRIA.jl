@@ -106,6 +106,32 @@ end
         @test size(res.submodel_logs.cots.pop) == (tf, 3, dom.coral_growth.n_locs)
         @test size(res.submodel_logs.cots.condition) == (tf, dom.coral_growth.n_locs)
         @test any(!=(0.0), res.submodel_logs.cots.pop)
+
+        # A COTS-off scenario has no active submodel; the COTS cache is not prepared
+        @test isempty(
+            ADRIA._init_submodels(
+                dom, ADRIA.DataCube(Vector(row); factors=names(row)), names(row),
+                ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row)), Random.Xoshiro(1)
+            )
+        )
+        @test isnothing(ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row))[1])
+        @test !isnothing(ADRIA._prepare_submodels(dom, on)[1])
+
+        # The shared cache reaches the scenario's COTS state
+        ps = ADRIA.DataCube(Vector(on[1, :]); factors=names(on))
+        caches = ADRIA._prepare_submodels(dom, on)
+        cslots = ADRIA._init_submodels(dom, ps, names(on), caches, Random.Xoshiro(1))
+        @test length(cslots) == 1 && cslots[1].state.conn === caches[1]
+    end
+
+    @testset "COTS with an attached submodel steps first, then the attached one" begin
+        d3 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA._attach_submodel!(d3, ShrinkMock(0.1))
+        on = scens[2:2, :]
+        on.cots_on .= 1.0
+        res = ADRIA.run_scenario(d3, on[1, :])
+        @test keys(res.submodel_logs) == (:cots, :shrink_mock)
+        @test any(!=(0.0), res.submodel_logs.cots.pop)
     end
 
     @testset "submodel names are checked at attach time" begin
