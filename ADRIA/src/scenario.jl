@@ -1170,7 +1170,8 @@ function run_model(
             in_conn, out_conn = _update_guided_state!(
                 dhw_projection, current_loc_cover, dhw_p, dhw_scen, dhw_t,
                 area_weighted_conn, _loc_coral_cover, conn_cache,
-                C_cover_t, plan_horizon, tf, tstep
+                C_cover_t, plan_horizon, tf, tstep,
+                loc_data.depth_med, eff_dhw_base, eff_dhw_mix
             )
         end
 

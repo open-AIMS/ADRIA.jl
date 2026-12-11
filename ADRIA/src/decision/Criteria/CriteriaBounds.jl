@@ -30,10 +30,10 @@ const CRITERIA_VALUE_CAPS = (coral_cover=0.8,)
 Caps on the inputs a criterion is computed from, applied before the computation:
 criterion => cap.
 
-- `heat_stress` : DHW above the cap are treated as equal before the projection (see
-[`weighted_projection`](@ref)), so one extreme value cannot stretch the scale of the
-criterion and the projection never exceeds the cap. The cap is the highest upper bound
-`heat_stress` can have, see `_heat_stress_bounds`.
+- `heat_stress` : Depth-adjusted DHW (see `effective_dhw_at_depth`) above the cap are
+treated as equal before the projection (see [`weighted_projection`](@ref)), so one extreme
+value cannot stretch the scale of the criterion and the projection never exceeds the cap.
+The cap is the highest upper bound `heat_stress` can have, see `_heat_stress_bounds`.
 """
 const CRITERIA_INPUT_CAPS = (heat_stress=30.0,)
 
@@ -62,16 +62,24 @@ _unit_bounds(dom, params::YAXArray)::Tuple{Float64,Float64} = (0.0, 1.0)
 """
     _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
 
-Bounds of `heat_stress`, the projection of the DHW (see `weighted_projection`): none to the
-highest DHW of the scenarios, at most `CRITERIA_INPUT_CAPS.heat_stress`.
+Bounds of `heat_stress`, the projection of the depth-adjusted DHW (see
+`weighted_projection`): none to the highest depth-adjusted DHW of the scenarios, at most
+`CRITERIA_INPUT_CAPS.heat_stress`.
 
-`heat_stress` is not a DHW but a weighted root mean square of the DHW of a window, capped
-before the projection. Such an average of values never exceeds the highest of them, so no
-projection exceeds the highest capped DHW of the data. The bound is that DHW and not the
-cap itself, because a bound far above the values the criterion takes (e.g. 30 when the DHW
-never exceeds 15) would compress it into part of the SPOTIS scale and lower its effective
-weight. It is also not a general property of the criterion: it depends on this projection
-and on the DHW data.
+`heat_stress` is not a DHW but a weighted root mean square of the effective DHW at the depth
+of the location (see `effective_dhw_at_depth`) over a window, capped before the projection.
+Such an average of values never exceeds the highest of them, so no projection exceeds the
+highest capped effective DHW of the data. The bound is that DHW and not the cap itself,
+because a bound far above the values the criterion takes (e.g. 30 when the DHW never exceeds
+15) would compress it into part of the SPOTIS scale and lower its effective weight. It is
+also not a general property of the criterion: it depends on this projection and on the DHW
+data.
+
+The effective DHW rises with the surface DHW and falls as `eff_dhw_base` or `eff_dhw_mix`
+rises, so the highest value any scenario can have is that of the highest DHW of each
+location with the lowest `eff_dhw_base` and `eff_dhw_mix` of `params`. This holds for every
+scenario of `params`, whatever its own attenuation factors, assuming DHW and attenuation
+factors of 0 or more, and that interventions during a run (e.g. shading) only lower the DHW.
 
 The DHW data depend on the RCP of the domain, so these bounds are for the RCP the domain is
 set to, and the bounds of a run are built once per RCP. The DHW considered are those of the
@@ -81,8 +89,22 @@ nothing to scale, so the bound is the cap.
 function _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
     cap = CRITERIA_INPUT_CAPS.heat_stress
     dhw_ids = filter(>(0), unique(Int64.(_scenario_params(params, "dhw_scenario"))))
-    highest = maximum((maximum(dom.dhw_scens[:, :, i]) for i in dhw_ids); init=0.0)
-    return (0.0, highest > 0.0 ? min(Float64(highest), cap) : cap)
+    eff_dhw_base = minimum(_scenario_params(params, "eff_dhw_base"))
+    eff_dhw_mix = minimum(_scenario_params(params, "eff_dhw_mix"))
+    depth = Float64.(dom.loc_data.depth_med)
+
+    highest = maximum(
+        (
+            maximum(
+                effective_dhw_at_depth.(
+                    vec(maximum(Float64.(collect(dom.dhw_scens[:, :, i])); dims=1)),
+                    depth, eff_dhw_base, eff_dhw_mix
+                )
+            ) for i in dhw_ids
+        );
+        init=0.0
+    )
+    return (0.0, highest > 0.0 ? min(highest, cap) : cap)
 end
 
 """

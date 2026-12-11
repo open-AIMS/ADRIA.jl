@@ -452,13 +452,34 @@ end
         @test shared.CAq[:depth] == (2.0, 23.0)
         @test shared.Fog[:depth] == shared.CAq[:depth]
 
-        # The heat stress bound is the highest DHW of the scenarios used, up to the cap
+        # The heat stress bound is the highest depth-adjusted DHW of the scenarios used, with
+        # the weakest attenuation of the scenarios, up to the cap
         cap = ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
         dhw_ids = unique(Int64.(scens.dhw_scenario))
+        depth = Float64.(dom.loc_data.depth_med)
         highest = maximum(
-            (maximum(dom.dhw_scens[:, :, i]) for i in dhw_ids if i > 0); init=0.0
+            (
+                maximum(
+                    ADRIA.effective_dhw_at_depth.(
+                        vec(maximum(Float64.(collect(dom.dhw_scens[:, :, i])); dims=1)),
+                        depth, Float64(minimum(scens.eff_dhw_base)),
+                        Float64(minimum(scens.eff_dhw_mix))
+                    )
+                ) for i in dhw_ids if i > 0
+            );
+            init=0.0
         )
         @test shared.CAq[:heat_stress] == (0.0, min(highest, cap))
+
+        # Every projection of every scenario is within the bound
+        for r in eachrow(scens)
+            proj = ADRIA.decision.weighted_projection(
+                dom.dhw_scens[:, :, Int64(r.dhw_scenario)], 1, Int64(r.plan_horizon),
+                size(dom.dhw_scens, 1);
+                cap=cap, depth=depth, eff_dhw_base=r.eff_dhw_base, eff_dhw_mix=r.eff_dhw_mix
+            )
+            @test maximum(proj) <= shared.CAq[:heat_stress][2] + 1e-9
+        end
 
         # Scenarios that do not use the bounds do not count
         scens.mcda_method[1:2] .= Float64(ADRIA.decision.mcda_method_encoding("MOORA"))
@@ -473,9 +494,86 @@ end
         )
         @test isnothing(ADRIA.decision.run_criteria_bounds(dom, cube))
     end
+
+    @testset "Heat stress bound of the depth-adjusted DHW" begin
+        # Peaks below the cap, so the bound is set by the data and not by the cap
+        dhw = zeros(4, 2, 2)
+        dhw[3, :, 1] .= [12.0, 20.0]
+        dhw[2, :, 2] .= [18.0, 6.0]
+        depth = [6.0, 15.0]
+        dom = (dhw_scens=dhw, loc_data=(depth_med=depth,))
+        scens = [1.0 0.2 3.0; 2.0 0.5 10.0]
+        params = ADRIA.DataCube(
+            scens; scenarios=1:2, factors=["dhw_scenario", "eff_dhw_base", "eff_dhw_mix"]
+        )
+        hi = ADRIA.decision._heat_stress_bounds(dom, params)[2]
+
+        # Highest DHW of each location with the weakest attenuation of the scenarios
+        peak = vec(maximum(dhw; dims=(1, 3)))
+        @test hi ≈ maximum(ADRIA.effective_dhw_at_depth.(peak, depth, 0.2, 3.0))
+        @test hi < maximum(dhw)
+
+        # Projections at each timestep with no look-ahead reach the peaks: none exceeds the
+        # bound, while some exceed a bound built with the strongest attenuation
+        cap = ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
+        projs = [
+            maximum(
+                ADRIA.decision.weighted_projection(
+                    dhw[:, :, Int64(s[1])], t, 0, 4;
+                    cap=cap, depth=depth, eff_dhw_base=s[2], eff_dhw_mix=s[3]
+                )
+            ) for s in eachrow(scens), t in 1:4
+        ]
+        @test all(projs .<= hi + 1e-9)
+        strongest = maximum(ADRIA.effective_dhw_at_depth.(peak, depth, 0.5, 10.0))
+        @test any(projs .> strongest)
+    end
 end
 
 @testset "Weighted projection of environmental data" begin
+    @testset "Depth adjustment of the DHW" begin
+        cap = ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress
+        dhw = [4.0 4.0 4.0; 8.0 8.0 8.0; 12.0 12.0 12.0]
+        depth = [1.0, 2.0, 20.0]
+        κ, mix = 0.63, 0.7
+        project(; kw...) = ADRIA.decision.weighted_projection(dhw, 1, 2, 3; kw...)
+
+        # No depth, or no attenuation, leaves the projection as it is
+        raw = project()
+        @test project(; depth=depth, eff_dhw_base=0.0, eff_dhw_mix=mix) ≈ raw
+        @test project(; depth=depth, eff_dhw_base=κ, eff_dhw_mix=0.0) ≈ raw
+
+        # Locations 2 m deep or less are not attenuated, deeper ones are
+        adj = project(; depth=depth, eff_dhw_base=κ, eff_dhw_mix=mix)
+        @test adj[1:2] ≈ raw[1:2]
+        @test adj[3] < raw[3]
+
+        # The adjustment is per timestep, before the projection
+        expected = ADRIA.decision.weighted_projection(
+            ADRIA.effective_dhw_at_depth.(dhw, depth', κ, mix), 1, 2, 3
+        )
+        @test adj ≈ expected
+
+        # The cap applies to the adjusted values: a surface DHW above the cap that is
+        # attenuated below it is not set to the cap, one that stays above it is
+        high = fill(40.0, 2, 1)
+        project_high(m) = ADRIA.decision.weighted_projection(
+            high, 1, 1, 2; cap=cap, depth=[20.0], eff_dhw_base=κ, eff_dhw_mix=m
+        )[1]
+        @test ADRIA.effective_dhw_at_depth(40.0, 20.0, κ, 5.0) < cap
+        @test project_high(5.0) ≈ ADRIA.effective_dhw_at_depth(40.0, 20.0, κ, 5.0)
+        @test ADRIA.effective_dhw_at_depth(40.0, 20.0, κ, mix) > cap
+        @test project_high(mix) ≈ cap
+        @test ADRIA.decision.weighted_projection(high, 1, 1, 2; cap=cap)[1] ≈ cap
+
+        # Never above the projection of the surface DHW, and never NaN
+        @test all(adj .<= raw .+ 1e-12)
+        zeros_proj = ADRIA.decision.weighted_projection(
+            zeros(3, 3), 1, 2, 3; cap=cap, depth=depth, eff_dhw_base=κ, eff_dhw_mix=mix
+        )
+        @test all(zeros_proj .== 0.0)
+    end
+
     @testset "The projection is a weighted root mean square" begin
         # Weights fall linearly with the lead time: 3/6, 2/6, 1/6 for a window of 3
         values = reshape([4.0, 2.0, 6.0], 3, 1)
