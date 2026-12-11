@@ -142,6 +142,55 @@ ADRIA.decision.mcda_method_names()
 ADRIA.set_factor_bounds!(dom, :guided, (0.0, 1.0))  # unguided or guided only, no counterfactual
 ADRIA.set_factor_bounds!(dom, :mcda_method, ("COCOSO",))
 
+# ## Scoring locations by GBRMPA zone
+#
+# The `gbrmpa_zone` criterion of the guided interventions (e.g. `iv_CAq_gbrmpa_zone`) favours
+# locations by the GBRMPA zone they belong to. Its weight is 0 by default, so it has no effect
+# until it is given a weight. Each zone has a score between 0 and 1, kept in
+# `dom.sim_constants.zone_scores`, so the scores used are saved with the results of a run.
+#
+# By default every zone scores 1.0 and locations without a zone score 0.0. Only the zones
+# given to `set_gbrmpa_zone_scores!` change, the others keep their score. The criterion
+# needs a `GBRMPA_zones` column in the location data of the domain, which regional-scale
+# domains do not have. Without it, a warning is issued and the criterion is ignored.
+
+dom = ADRIA.load_domain("path to domain data package", "<RCP>")
+
+## Score of each zone (zone => score), by default 1.0 for every zone and 0.0 for `:no_zone`
+dom.sim_constants.zone_scores
+
+## Prefer Marine National Park zones, and give Habitat Protection zones a lower score
+ADRIA.set_gbrmpa_zone_scores!(
+    dom,
+    Dict(
+        :green_marine_national_park => 1.0,
+        :dark_blue_habitat_protection => 0.6,
+        :no_zone => 0.0
+    )
+)
+
+## Give the criterion a weight, here for coral aquaculture only
+ADRIA.fix_factor!(dom; iv_CAq_gbrmpa_zone=1.0)
+
+## Restore the default scores
+ADRIA.set_gbrmpa_zone_scores!(dom, ADRIA.DEFAULT_ZONE_SCORES)
+
+# The keys are made of the zone colour and the zone name:
+#
+# | `GBRMPA_zones` | Key |
+# |:---------------|:----|
+# | Habitat Protection Zone | `:dark_blue_habitat_protection` |
+# | General Use Zone | `:light_blue_general_use` |
+# | Marine National Park Zone | `:green_marine_national_park` |
+# | Preservation Zone | `:pink_preservation` |
+# | Conservation Park Zone | `:yellow_conservation_park` |
+# | Buffer Zone | `:olive_green_buffer` |
+# | Scientific Research Zone | `:orange_scientific_research` |
+# | Scientific Research Zone (closed to public access) | `:orange_scientific_research_closed` |
+# | No zone (`NA`, empty or missing) | `:no_zone` |
+#
+# Keys that are not in the table, and scores outside [0, 1], throw an `ArgumentError`.
+
 # ## Conditional factor dependencies
 #
 # Some factors are only meaningful under certain scenario regimes. For example,
