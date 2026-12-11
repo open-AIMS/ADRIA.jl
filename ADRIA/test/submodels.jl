@@ -133,7 +133,7 @@ end
         @test pcs[1].state.habitable_fraction == Float64.(ADRIA.location_k(dom))
 
         # COTS on without a prepared cache is an error, not a silent skip
-        @test_throws ErrorException ADRIA._init_submodels(
+        @test_throws "COTS cache not prepared" ADRIA._init_submodels(
             dom, ps, names(on), ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row)),
             Random.Xoshiro(1)
         )
