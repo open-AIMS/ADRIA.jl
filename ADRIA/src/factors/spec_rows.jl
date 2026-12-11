@@ -9,6 +9,17 @@ const _KIND_PTYPE = (
 )
 
 """
+`ParamSpec` `dist` symbol => (`dist` of the parameter table, number of `dist_params`), for the
+non-categorical distributions.
+"""
+const _NUMERIC_DISTS = Dict{Symbol,Tuple{Type,Int}}(
+    :uniform => (Uniform, 2),
+    :triang => (TriangularDist, 3),
+    :discrete_ordered => (DiscreteOrderedUniformDist, 3),
+    :discrete_uniform => (DiscreteUniform, 2)
+)
+
+"""
     _spec_dist(spec::ParamSpec)
 
 Map the `dist` symbol of a `ParamSpec` to the tuple (`dist` of the parameter table, number
@@ -16,12 +27,9 @@ of `dist_params`).
 """
 function _spec_dist(spec::ParamSpec)
     d = spec.dist
-    d === :uniform && return Uniform, 2
-    d === :triang && return TriangularDist, 3
-    d === :discrete_ordered && return DiscreteOrderedUniformDist, 3
-    d === :discrete_uniform && return DiscreteUniform, 2
     d === :categorical && return CategoricalDistribution, length(spec.levels)
-    throw(ArgumentError("$(spec.name): unknown dist :$d"))
+    haskey(_NUMERIC_DISTS, d) || throw(ArgumentError("$(spec.name): unknown dist :$d"))
+    return _NUMERIC_DISTS[d]
 end
 
 """

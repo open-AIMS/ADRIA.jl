@@ -45,6 +45,57 @@ function ADRIAinterfaces.log_specs(::DupLogMock, ctx::ADRIAinterfaces.SubmodelCo
 end
 
 """
+Submodel with one parameter of each kind: a constant real, a triangular real (sampled unless
+overridden), an integer and a categorical.
+"""
+struct ParamMock <: ADRIAinterfaces.Submodel end
+
+ADRIAinterfaces.submodel_name(::ParamMock) = :param_mock
+function ADRIAinterfaces.parameters(::ParamMock)
+    return [
+        ADRIAinterfaces.ParamSpec(:pm_real, 0.5, (0.0, 1.0)),
+        ADRIAinterfaces.ParamSpec(
+            :pm_tri, 0.3, (0.0, 1.0); dist=:triang, dist_params=[0.0, 1.0, 0.3],
+            constant=false
+        ),
+        ADRIAinterfaces.ParamSpec(
+            :pm_int, 2.0, (0.0, 10.0); ptype="integer", dist=:discrete_uniform,
+            dist_params=[0.0, 10.0]
+        ),
+        ADRIAinterfaces.ParamSpec(
+            :pm_cat, 1.0, (0.0, 2.0); kind=:categorical, levels=[0.0, 1.0, 2.0]
+        )
+    ]
+end
+
+"""
+Submodel declaring a parameter named `pname`, which may clash with an existing factor.
+"""
+struct ClashMock <: ADRIAinterfaces.Submodel
+    pname::Symbol
+end
+
+ADRIAinterfaces.submodel_name(::ClashMock) = :clash_mock
+function ADRIAinterfaces.parameters(m::ClashMock)
+    return [ADRIAinterfaces.ParamSpec(m.pname, 0.5, (0.0, 1.0))]
+end
+
+"""
+Submodel that records the `pm_real` value it is given by each scenario that initialises it.
+"""
+struct ProbeMock <: ADRIAinterfaces.Submodel
+    seen::Vector{Float64}
+end
+
+ADRIAinterfaces.submodel_name(::ProbeMock) = :probe_mock
+ADRIAinterfaces.parameters(::ProbeMock) =
+    [ADRIAinterfaces.ParamSpec(:pm_real, 0.5, (0.0, 1.0))]
+function ADRIAinterfaces.active(m::ProbeMock, params::NamedTuple)
+    push!(m.seen, params.pm_real)
+    return false
+end
+
+"""
     _rel_cover(res)
 
 Relative cover (timesteps x locations) of a run_model/run_scenario result as the result
@@ -84,6 +135,9 @@ end
     dom = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
     scens = ADRIA.sample(dom, 4)
     row = scens[2, :]
+    # Scenarios for domains with ShrinkMock attached: its parameter `mock_on` is a column
+    scens_m = DataFrames.hcat(scens, DataFrames.DataFrame(; mock_on=ones(size(scens, 1))))
+    row_m = scens_m[2, :]
     tf = length(dom.env_layer_md.timeframe)
 
     @testset "no submodels attached by default" begin
@@ -141,8 +195,8 @@ end
 
     @testset "logs of COTS and an attached submodel, COTS first" begin
         d3 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d3, ShrinkMock(0.1))
-        on = scens[2:2, :]
+        ADRIA.attach!(d3, ShrinkMock(0.1))
+        on = scens_m[2:2, :]
         on.cots_on .= 1.0
         res = ADRIA.run_scenario(d3, on[1, :])
         @test keys(res.submodel_logs) == (:cots, :shrink_mock)
@@ -151,27 +205,27 @@ end
 
     @testset "submodel names are checked at attach time" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, NamedMock(:one))
-        ADRIA._attach_submodel!(d2, NamedMock(:two))  # same type, distinct names
+        ADRIA.attach!(d2, NamedMock(:one))
+        ADRIA.attach!(d2, NamedMock(:two))  # same type, distinct names
         @test length(ADRIA.attached_submodels(d2)) == 2
-        @test_throws "already attached" ADRIA._attach_submodel!(d2, NamedMock(:one))
-        @test_throws "reserved" ADRIA._attach_submodel!(d2, NamedMock(:core))
-        @test_throws "reserved" ADRIA._attach_submodel!(d2, NamedMock(:cots))
-        @test_throws "reserved" ADRIA._attach_submodel!(d2, NamedMock(:coral_cover_log))
-        @test_throws "must return a Symbol" ADRIA._attach_submodel!(d2, StringNamedMock())
-        @test_throws ArgumentError ADRIA._attach_submodel!(d2, NamedMock(Symbol("a b")))
+        @test_throws "already attached" ADRIA.attach!(d2, NamedMock(:one))
+        @test_throws "reserved" ADRIA.attach!(d2, NamedMock(:core))
+        @test_throws "reserved" ADRIA.attach!(d2, NamedMock(:cots))
+        @test_throws "reserved" ADRIA.attach!(d2, NamedMock(:coral_cover_log))
+        @test_throws "must return a Symbol" ADRIA.attach!(d2, StringNamedMock())
+        @test_throws ArgumentError ADRIA.attach!(d2, NamedMock(Symbol("a b")))
         @test length(ADRIA.attached_submodels(d2)) == 2  # nothing was attached
     end
 
     @testset "log names must be unique within a submodel" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, DupLogMock())
+        ADRIA.attach!(d2, DupLogMock())
         @test_throws "same name" ADRIA.run_scenario(d2, row)
     end
 
     @testset "attached submodels are copied with the domain's spec store" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, NoOpMock())
+        ADRIA.attach!(d2, NoOpMock())
         @test length(ADRIA.attached_submodels(d2)) == 1
         @test length(ADRIA.attached_submodels(deepcopy(d2))) == 1
         @test length(copy(d2.spec_store).submodels) == 1
@@ -181,8 +235,8 @@ end
     @testset "provenance record lists attached submodels in order" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         calls = Any[]
-        ADRIA._attach_submodel!(d2, RecordingMock(:b, calls))
-        ADRIA._attach_submodel!(d2, NoOpMock())
+        ADRIA.attach!(d2, RecordingMock(:b, calls))
+        ADRIA.attach!(d2, NoOpMock())
         rec = ADRIA._provenance_record(d2, scens)
         @test [m["name"] for m in rec["models"]] == ["b", "NoOpMock"]
         @test all(m["module"] == "Main.MockSubmodels" for m in rec["models"])
@@ -311,7 +365,7 @@ end
 
     @testset "attached submodels are written to the store and read back" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, NoOpMock())
+        ADRIA.attach!(d2, NoOpMock())
         rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d2, scens[1:2, :], "45"))
         models = ADRIA.provenance(rs)[1]["models"]
         @test [m["name"] for m in models] == ["NoOpMock"]
@@ -320,7 +374,7 @@ end
 
     @testset "COTS provenance is written to the store and read back" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, NoOpMock())
+        ADRIA.attach!(d2, NoOpMock())
         on = scens[1:1, :]
         on.cots_on .= 1
         rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d2, on, "45"))
@@ -337,7 +391,7 @@ end
 
     @testset "a submodel that does nothing leaves the run bit-identical" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, NoOpMock())
+        ADRIA.attach!(d2, NoOpMock())
         res = ADRIA.run_scenario(d2, row)
         @test isequal(res.raw, base.raw)
         @test res.submodel_logs == (;)
@@ -350,7 +404,7 @@ end
         off = RecordingMock(:off, calls; on=false)
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         for m in (a, off, b)
-            ADRIA._attach_submodel!(d2, m)
+            ADRIA.attach!(d2, m)
         end
         res = ADRIA.run_scenario(d2, row)
 
@@ -383,14 +437,14 @@ end
 
         # frac = 0: multiplies by 1.0, identical to no submodel
         d0 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d0, ShrinkMock(0.0))
-        r0 = ADRIA.run_scenario(d0, row)
+        ADRIA.attach!(d0, ShrinkMock(0.0))
+        r0 = ADRIA.run_scenario(d0, row_m)
         @test isequal(r0.raw, base.raw)
 
         d1 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d1, ShrinkMock(frac))
-        ADRIA._attach_submodel!(d1, obs)
-        r1 = ADRIA.run_scenario(d1, row)
+        ADRIA.attach!(d1, ShrinkMock(frac))
+        ADRIA.attach!(d1, obs)
+        r1 = ADRIA.run_scenario(d1, row_m)
         @test all(isfinite, r1.raw)
         @test all(>=(0.0), r1.raw)
         # Cover never exceeds the unreduced run's at the first step (same starting cover)
@@ -400,7 +454,7 @@ end
         @test sum(r1.raw[3, :, :, :]) < sum(base.raw[3, :, :, :])
         # The observer after the reducer saw the reduced cover (and the reducer ran first)
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, obs0)
+        ADRIA.attach!(d2, obs0)
         ADRIA.run_scenario(d2, row)
         @test obs.seen[1] ≈ (1 - frac) * obs0.seen[1] rtol = 1e-6
 
@@ -413,7 +467,7 @@ end
 
     @testset "a submodel that adds cover trips the survival assertion" begin
         d1 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d1, GrowMock(1.5))
+        ADRIA.attach!(d1, GrowMock(1.5))
         @test_throws AssertionError ADRIA.run_scenario(d1, row)
     end
 
@@ -421,7 +475,7 @@ end
         # Cells holding no cover: survival stays 1 whatever is added, so only the
         # per-cell snapshot check can catch it
         d1 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d1, FillMock(1e-6))
+        ADRIA.attach!(d1, FillMock(1e-6))
         err = try
             ADRIA.run_scenario(d1, row)
             nothing
@@ -448,9 +502,9 @@ end
 
     @testset "run_scenario equals the matching slice of run_scenarios" begin
         d1 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d1, ShrinkMock(0.1))
-        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d1, scens, "45"))
-        single = ADRIA.run_scenario(d1, scens[3, :])
+        ADRIA.attach!(d1, ShrinkMock(0.1))
+        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d1, scens_m, "45"))
+        single = ADRIA.run_scenario(d1, scens_m[3, :])
         @test _rel_cover(single) == rs.outcomes[:relative_cover][scenarios = 3].data
 
         # and the reduction is visible against the run without the submodel (scenario 2)
@@ -461,7 +515,7 @@ end
     @testset "the context carries the domain's connectivity matrix" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         m = ConnMock()
-        ADRIA._attach_submodel!(d2, m)
+        ADRIA.attach!(d2, m)
         a = only(ADRIA.attached_submodels(d2))
         ctx = ADRIA._submodel_context(d2, a)
         @test ctx isa ADRIAinterfaces.SubmodelContext
@@ -492,11 +546,12 @@ end
         # Reactive strategies use run_model locals (cover losses etc.) next to the hook
         # phase; a name clash there broke attached runs once
         sc = ADRIA.sample_guided(dom, 4)
+        sc.mock_on .= 1.0
         for f in ("iv_CAq_strategy", "iv_Fog_strategy", "iv_LvM_strategy")
             sc[!, f] .= 2.0
         end
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, ShrinkMock(0.1))
+        ADRIA.attach!(d2, ShrinkMock(0.1))
         res = ADRIA.run_scenario(d2, sc[2, :])
         @test all(isfinite, res.raw)
         @test res.submodel_logs.shrink_mock.mock_calls[tf] == tf - 1
@@ -509,11 +564,11 @@ end
         # arguments, a small bounded amount per step (48 B on Julia 1.12)
         old_rng = copy(Random.default_rng())
         Random.seed!(7)
-        srow = ADRIA.sample(dom, 4)[2, :]
+        d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(d2, ShrinkMock(0.1))
+        srow = ADRIA.sample(d2, 4)[2, :]
         copy!(Random.default_rng(), old_rng)
 
-        d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, ShrinkMock(0.1))
         ps = ADRIA.DataCube(Vector(srow); factors=names(srow))
         caches = ADRIA._prepare_submodels(d2)
         slots = ADRIA._init_submodels(
@@ -544,11 +599,215 @@ end
         # `record!` really run; the extra (slots, logs, per-cell snapshot, in-line
         # validate/prepare) must stay a small fraction of the run's allocation
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        ADRIA._attach_submodel!(d2, ShrinkMock(0.0))  # runs, leaves cover unchanged
-        ADRIA.run_scenario(d2, row)  # compile
+        ADRIA.attach!(d2, ShrinkMock(0.0))  # runs, leaves cover unchanged
+        ADRIA.run_scenario(d2, row_m)  # compile
         detached = @allocated ADRIA.run_scenario(dom, row)
-        attached = @allocated ADRIA.run_scenario(d2, row)
+        attached = @allocated ADRIA.run_scenario(d2, row_m)
         @test attached - detached < 0.02 * detached
+    end
+
+    @testset "attach! registers the parameters of a submodel" begin
+        d = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ms0 = ADRIA.model_spec(d)
+        n0 = DataFrames.nrow(ms0)
+        @test ADRIA.attach!(d, ParamMock()) === d
+
+        ms = ADRIA.model_spec(d)
+        @test isequal(ms[1:n0, :], ms0)  # built-in rows unchanged, in place
+        new = ms[(n0 + 1):end, :]
+        @test new.fieldname == [:pm_real, :pm_tri, :pm_int, :pm_cat]
+        @test all(==("param_mock"), new.component)
+        @test new.val == [0.5, 0.3, 2.0, 1.0]
+        @test new.is_constant == [true, false, true, true]  # constant unless declared sampled
+        @test d.spec_store.row_of[:pm_cat] == n0 + 4
+        @test DataFrames.nrow(ADRIA.component_params(d, "param_mock")) == 4
+        @test ADRIA.param_table(d)[1, "pm_int"] == 2.0
+
+        # Independent of the original domain, and removable
+        d2 = deepcopy(d)
+        ADRIA._detach_submodels!(d2)
+        @test isequal(ADRIA.model_spec(d2), ms0)
+        @test isequal(ADRIA.model_spec(d), ms)
+        @test length(ADRIA.attached_submodels(d)) == 1
+    end
+
+    @testset "attach! overrides set the value, distribution and range" begin
+        d = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(
+            d, ParamMock();
+            overrides=Dict(
+                :pm_real => 0.8,
+                :pm_tri => [0.5, 0.1, 0.9],
+                :pm_int => (4.0, 1.0, 6.0),
+                :pm_cat => 2.0
+            )
+        )
+        ms = ADRIA.model_spec(d)
+        row_of(f) = ms[ms.fieldname .== f, :][1, :]
+        @test row_of(:pm_real).val == 0.8 && row_of(:pm_real).is_constant
+        @test row_of(:pm_tri).val == 0.5
+        @test collect(row_of(:pm_tri).dist_params) == [0.1, 0.9, 0.5]  # (lo, hi, mode)
+        @test row_of(:pm_tri).dist == ADRIA.TriangularDist
+        @test collect(row_of(:pm_int).dist_params) == [1.0, 6.0]
+        @test row_of(:pm_int).val == 4.0
+        @test row_of(:pm_cat).val == 2.0 && row_of(:pm_cat).is_constant
+        # The declared range stays available to `set_factor_bounds!`
+        @test collect(row_of(:pm_tri).default_dist_params) == [0.0, 1.0, 0.3]
+
+        # Full form: also the distribution
+        d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(
+            d2, ParamMock();
+            overrides=Dict(
+                :pm_real => Dict(
+                    :nominal => 0.5, :dist => :triang, :dist_params => [0.2, 0.8, 0.6]
+                )
+            )
+        )
+        r = ADRIA.model_spec(d2)
+        r = r[r.fieldname .== :pm_real, :][1, :]
+        @test r.dist == ADRIA.TriangularDist && collect(r.dist_params) == [0.2, 0.8, 0.6]
+        @test r.val == 0.5 && !r.is_constant
+
+        # Overrides are recorded in the provenance
+        rec = ADRIA._provenance_record(d, scens)
+        @test [o["param"] for o in rec["overrides"]] ==
+            ["pm_cat", "pm_int", "pm_real", "pm_tri"]
+        tri = only(filter(o -> o["param"] == "pm_tri", rec["overrides"]))
+        @test tri["model"] == "param_mock" && tri["nominal"] == 0.5
+        @test tri["dist"] == "triang"
+        @test tri["dist_params"] == [0.1, 0.9, 0.5]
+    end
+
+    @testset "attach! errors leave the domain untouched" begin
+        d = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ms0 = ADRIA.model_spec(d)
+        function fails(exc, msg, args...; kw...)
+            @test_throws exc ADRIA.attach!(d, args...; kw...)
+            err = try
+                ADRIA.attach!(d, args...; kw...)
+                nothing
+            catch e
+                e
+            end
+            @test occursin(msg, sprint(showerror, err))
+            @test isempty(ADRIA.attached_submodels(d))
+            @test isequal(ADRIA.model_spec(d), ms0)
+            @test !haskey(d.spec_store.row_of, :pm_real)
+        end
+
+        fails(ArgumentError, "no parameter", ParamMock(); overrides=Dict(:nope => 1.0))
+        fails(DomainError, "outside the declared bounds", ParamMock();
+            overrides=Dict(:pm_real => 2.0))
+        fails(DomainError, "outside the declared bounds", ParamMock();
+            overrides=Dict(:pm_tri => [0.5, -0.1, 0.6]))
+        fails(DomainError, "declared levels", ParamMock(); overrides=Dict(:pm_cat => 5.0))
+        fails(ArgumentError, "outside the range", ParamMock();
+            overrides=Dict(:pm_tri => [0.95, 0.1, 0.9]))
+        fails(ArgumentError, "exceeds upper bound", ParamMock();
+            overrides=Dict(:pm_tri => [0.5, 0.7, 0.2]))
+        fails(ArgumentError, "[nominal, lo, hi]", ParamMock();
+            overrides=Dict(:pm_tri => [0.5, 0.7]))
+        fails(ArgumentError, "single declared level", ParamMock();
+            overrides=Dict(:pm_cat => [1.0, 0.0, 2.0]))
+        fails(ArgumentError, "does not suit", ParamMock();
+            overrides=Dict(
+                :pm_real =>
+                    Dict(:dist => :discrete_ordered, :dist_params => [0.0, 1.0, 0.1])
+            ))
+        fails(ArgumentError, "needs 3 dist_params", ParamMock();
+            overrides=Dict(
+                :pm_real => Dict(:dist => :triang, :dist_params => [0.0, 1.0])
+            ))
+        fails(ArgumentError, "needs `:dist_params`", ParamMock();
+            overrides=Dict(:pm_real => Dict(:nominal => 0.4)))
+        fails(ArgumentError, "unknown override keys", ParamMock();
+            overrides=Dict(:pm_real => Dict(:dist_params => [0.0, 1.0], :x => 1)))
+        fails(ArgumentError, "clash with factors", ClashMock(ms0.fieldname[1]))
+        fails(ArgumentError, "built-in component", NamedMock(:Coral))
+
+        ADRIA.attach!(d, ParamMock())
+        @test_throws "already attached" ADRIA.attach!(d, ParamMock())
+        @test_throws ArgumentError ADRIA.attach!(d, ParamMock())
+        @test length(ADRIA.attached_submodels(d)) == 1
+        @test_throws "clash with factors" ADRIA.attach!(d, ClashMock(:pm_real))
+    end
+
+    @testset "attached parameters never enter the random seed" begin
+        d = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(d, ParamMock())
+        seed_of(r, excl) = withenv("ADRIA_RNG_SEED" => "false") do
+            ps = ADRIA.DataCube(Vector(r); factors=names(r))
+            return rand(ADRIA.set_random_seed(ps; excluded=excl))
+        end
+        pm = DataFrames.hcat(
+            scens,
+            DataFrames.DataFrame(;
+                pm_real=fill(0.5, size(scens, 1)), pm_tri=fill(0.3, size(scens, 1)),
+                pm_int=fill(2.0, size(scens, 1)), pm_cat=fill(1.0, size(scens, 1))
+            )
+        )
+        pm2 = copy(pm)
+        pm2.pm_tri .= 0.9
+        pm2.pm_real .= 0.2
+        pm2.pm_int .= 7.0
+        excl = ADRIA._submodel_seed_excluded(d)
+        @test Set(excl) == Set(["pm_real", "pm_tri", "pm_int", "pm_cat"])
+        base_seed = seed_of(row, String[])
+        @test seed_of(pm[2, :], excl) == base_seed
+        @test seed_of(pm2[2, :], excl) == base_seed
+        @test seed_of(pm2[2, :], String[]) != base_seed  # they would, were they not excluded
+    end
+
+    @testset "a scenario table without the columns of an attached model is refused" begin
+        d = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(d, ParamMock())
+        @test_throws "`param_mock`" with_temp_output_dir(
+            () -> ADRIA.run_scenarios(d, scens, "45")
+        )
+        err = try
+            ADRIA.run_scenario(d, row)
+            nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("param_mock", err.msg) && occursin("pm_tri", err.msg)
+
+        # Sampled from the domain after attaching, the table has them
+        @test all(
+            c -> c in names(ADRIA.sample(d, 4)), ["pm_real", "pm_tri", "pm_int", "pm_cat"]
+        )
+    end
+
+    @testset "sampling an attached model: constant unless widened, other columns unchanged" begin
+        d = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(d, ParamMock(); overrides=Dict(:pm_tri => 0.3))
+        Random.seed!(1)
+        s0 = ADRIA.sample(dom, 8)
+        Random.seed!(1)
+        s1 = ADRIA.sample(d, 8)
+        @test isequal(s1[:, names(s0)], s0)  # sampled dimensions and seeds do not change
+        @test all(c -> allequal(s1[:, c]), ["pm_real", "pm_tri", "pm_int", "pm_cat"])
+        @test s1.pm_real[1] == 0.5 && s1.pm_cat[1] == 1.0
+
+        ADRIA.set_factor_bounds!(d, :pm_real, (0.2, 0.8))
+        s2 = ADRIA.sample(d, 8)
+        @test !allequal(s2.pm_real) && all(0.2 .<= s2.pm_real .<= 0.8)
+        @test allequal(s2.pm_cat)
+    end
+
+    @testset "attached parameter values reach the submodel" begin
+        d = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        probe = ProbeMock(Float64[])
+        ADRIA.attach!(d, probe; overrides=Dict(:pm_real => 0.25))
+        sc = ADRIA.sample(d, 4)
+        @test all(==(0.25), sc.pm_real)
+        ADRIA.run_scenario(d, sc[2, :])
+        @test probe.seen == [0.25]
+        sc.pm_real .= 0.75
+        ADRIA.run_scenario(d, sc[2, :])
+        @test probe.seen == [0.25, 0.75]
     end
 
     @testset "fixed-seed checksum of a short run (detached)" begin
