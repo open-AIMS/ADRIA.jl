@@ -2,7 +2,7 @@
 
 julia_version = "1.11.9"
 manifest_format = "2.0"
-project_hash = "b54fb7cb897f1007b056f8d10e9f84727030ea2c"
+project_hash = "85538b17e156fb89efce27bcecab854cd9bb2b07"
 
 [[deps.ADRIAIndicators]]
 git-tree-sha1 = "aaa97fdc8125b525f4b11542cccedc64929826f7"
@@ -224,14 +224,6 @@ deps = ["Dates", "Printf"]
 git-tree-sha1 = "fad2f199d1f1ae0c8e820ab68f81f6dbf62e60b2"
 uuid = "179af706-886a-5703-950a-314cd64e0468"
 version = "0.2.10"
-
-[[deps.COTSMod]]
-deps = ["Random", "SparseArrays", "StaticArrays"]
-git-tree-sha1 = "474a1ccc0cea802731c176a659cc0eb1b54f9aea"
-repo-rev = "d29824dd3c72590bcca015bbc86696b4e68b68c4"
-repo-url = "https://github.com/open-AIMS/COTSMod.jl"
-uuid = "83d48a2b-3f7b-4d52-9f7e-4f2d9b0b8f91"
-version = "0.1.0"
 
 [[deps.CRC32c]]
 uuid = "8bf52ea8-c179-5cab-976a-9e18b702a9bc"
