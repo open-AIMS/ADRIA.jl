@@ -29,6 +29,12 @@ using Random
 using ADRIA
 using ADRIA: ADRIAinterfaces
 
+# Where COTS is COTSMod's extension (stage 3c) the environment holds COTSMod: load it here,
+# at top level, so the extension's methods are visible to everything that runs later
+if !isdefined(ADRIA, :CotsSubmodel) && !isnothing(Base.find_package("COTSMod"))
+    @eval using COTSMod
+end
+
 """
 Pinned copy of `ShrinkMock` from ADRIAinterfaces/test/MockSubmodels.jl (as of the hook
 plumbing, 331795c88): reduces all cover by `frac` at `AfterDisturbances`. Kept here, not
@@ -105,8 +111,7 @@ environment then holds COTSMod).
 """
 function cots_model()
     isdefined(ADRIA, :CotsSubmodel) && return ADRIA.CotsSubmodel()
-    COTSMod = Base.require(Base.PkgId(Base.UUID("83d48a2b-3f7b-4d52-9f7e-4f2d9b0b8f91"), "COTSMod"))
-    return Base.invokelatest(COTSMod.adria_model)
+    return COTSMod.adria_model()
 end
 
 """
