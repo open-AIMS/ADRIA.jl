@@ -428,7 +428,7 @@ function cmd_compare(cfg::Config, args)::Int
     scratch = mktempdir(; prefix="adr-")
     try
         out = joinpath(scratch, "cand")
-        run_driver(cfg, cand, out, source, scratch; ext=!isempty(cfg.cotsmod))
+        run_driver(cfg, cand, out, source, scratch; ext=(!isempty(cfg.cotsmod)))
         return compare_dirs(ref, out, extra; env=joinpath(cand, "ADRIA"))
     finally
         remove_tree(scratch)

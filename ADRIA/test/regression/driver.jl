@@ -99,8 +99,9 @@ const SEED = 20261116
 const SHRINK_FRAC = 0.1
 
 """Whether COTS is switched by a `cots_on` factor (checkouts before stage 3b-ii)."""
-const LEGACY_COTS = isdefined(ADRIA, :CotsParams) ||
-                    !(isdefined(ADRIA, :CotsSubmodel) || !isnothing(Base.find_package("COTSMod")))
+const LEGACY_COTS =
+    isdefined(ADRIA, :CotsParams) ||
+    !(isdefined(ADRIA, :CotsSubmodel) || !isnothing(Base.find_package("COTSMod")))
 
 """
     cots_model()
