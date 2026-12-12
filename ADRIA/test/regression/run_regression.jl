@@ -67,6 +67,9 @@ struct Config
     cotsmod::String
 end
 
+"""The settings without a COTSMod checkout (COTS is part of the checkout's ADRIA)."""
+Config(cache::String, driver::String, threads::Int) = Config(cache, driver, threads, "")
+
 """
     load_config(env=ENV)::Config
 
