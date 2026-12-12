@@ -33,8 +33,8 @@ const _SPEC_COMPONENTS = collect(ADRIA.spec_components())
     parts = [ADRIA.component_params(ADRIA_DOM_45, c) for c in _SPEC_COMPONENTS]
     @test all(DataFrames.nrow.(parts) .> 0)
     @test reduce(vcat, parts) == ms
-    @test ADRIA.component_params(ADRIA_DOM_45, [ADRIA.Coral, ADRIA.CotsParams]) ==
-        vcat(parts[7], parts[11])
+    @test ADRIA.component_params(ADRIA_DOM_45, [ADRIA.Coral, ADRIA.LowDHWBleaching]) ==
+        vcat(parts[7], parts[10])
     @test allunique(ms.fieldname)
 
     # The spec on a DataFrame filters in the same way
@@ -81,8 +81,7 @@ end
         ADRIA.Coral => ADRIA.Coral(),
         ADRIA.GrowthAcceleration => ADRIA.GrowthAcceleration(),
         ADRIA.DepthAttenuation => ADRIA.DepthAttenuation(),
-        ADRIA.LowDHWBleaching => ADRIA.LowDHWBleaching(),
-        ADRIA.CotsParams => ADRIA.CotsParams()
+        ADRIA.LowDHWBleaching => ADRIA.LowDHWBleaching()
     )
     for (comp, inst) in insts
         rows = ADRIA.component_params(dom, comp)
@@ -196,13 +195,14 @@ end
 
     # update! matches rows by name, so a partial spec only touches its own rows
     before = ADRIA.model_spec(dom)
-    part = before[before.fieldname .== :cots_on, :]
-    part[!, :val] .= 1.0
+    part = before[before.fieldname .== :wave_scenario, :]
+    part[!, :val] .= 2.0
     ADRIA.update!(dom, part)
     after = ADRIA.model_spec(dom)
-    @test after[after.fieldname .== :cots_on, :val] == [1.0]
-    @test after[after.fieldname .!= :cots_on, :] == before[before.fieldname .!= :cots_on, :]
-    @test ADRIA.param_table(dom).cots_on == [1.0]
+    @test after[after.fieldname .== :wave_scenario, :val] == [2.0]
+    @test after[after.fieldname .!= :wave_scenario, :] ==
+        before[before.fieldname .!= :wave_scenario, :]
+    @test ADRIA.param_table(dom).wave_scenario == [2.0]
 
     # Full write-back round trips
     ADRIA.update!(dom, after)
@@ -231,7 +231,7 @@ end
     ms = ADRIA.model_spec(dom)
 
     # A row holding only some of the factors, in an order unlike the table's
-    names_ = [:iv_CAq_N_TA, :guided, :cots_bh_a, :dhw_scenario]
+    names_ = [:iv_CAq_N_TA, :guided, :wave_scenario, :dhw_scenario]
     row = DataFrames.DataFrame(String.(names_) .=> [500_000.0, 1.0, 2.0, 3.0])
     row[!, :RCP] .= 45
     before = ADRIA.model_spec(dom)
@@ -253,7 +253,7 @@ end
 @testset "update_params! is atomic when a value cannot be converted" begin
     dom = deepcopy(ADRIA_DOM_45)
     before = ADRIA.model_spec(dom)
-    row = DataFrames.DataFrame("guided" => [1.0], "cots_bh_a" => [missing])
+    row = DataFrames.DataFrame("guided" => [1.0], "wave_scenario" => [missing])
     @test_throws MethodError ADRIA.update_params!(dom, row[1, :])
     @test ADRIA.model_spec(dom) == before
 end
@@ -320,34 +320,27 @@ end
     @test_throws ArgumentError ADRIA.spec_rows([PS(:x_t, 1, (0, 2); dist=:categorical)])
     @test_throws ArgumentError ADRIA.spec_rows([PS(:x_t, 1, (0, 2); dist=:nope)])
 
-    # COTS declares its factors as ParamSpecs: the row view and `spec_rows` agree
-    fs = ADRIA.COTS_FACTOR_SPECS
-    @test length(ADRIA.COTS_PARAM_SPECS) == 43 == length(fs)
-    @test first.(ADRIA.spec_rows(ADRIA.COTS_PARAM_SPECS)) ==
-        collect(fieldnames(ADRIA.CotsParams)) == collect(keys(fs))
-    @test (keys(fs)[1], keys(fs)[2], keys(fs)[24], keys(fs)[41], keys(fs)[43]) ==
+    # COTS declares its factors as ParamSpecs, which `spec_rows` maps to table rows
+    rows = ADRIA.spec_rows(ADRIA.COTS_PARAM_SPECS)
+    fs = NamedTuple(first.(rows) .=> last.(rows))
+    @test length(ADRIA.COTS_PARAM_SPECS) == 42 == length(fs)
+    @test !haskey(fs, :cots_on)
+    @test (keys(fs)[1], keys(fs)[23], keys(fs)[40], keys(fs)[42]) ==
         (
-        :cots_on, :cots_bh_a, :cots_senescence_age, :cots_larval_conn_seed,
-        :cots_initial_state_scale
+        :cots_bh_a, :cots_senescence_age, :cots_larval_conn_seed, :cots_initial_state_scale
     )
 
-    # Literal rows from before the ParamSpec declaration: triang, discrete_ordered, bool,
-    # categorical and discrete_uniform
-    @test fs.cots_bh_a == (val=1.5, ptype="continuous", dist=ADRIA.TriangularDist,
-        dist_params=(0.5, 2.5, 1.5), name="COTS Beverton-Holt a",
-        description="Beverton-Holt recruitment parameter 'a'.")
+    # Triang, discrete_ordered, categorical and discrete_uniform rows
+    @test fs.cots_bh_a.val == 1.5 && fs.cots_bh_a.ptype == "continuous"
+    @test fs.cots_bh_a.dist == ADRIA.TriangularDist
+    @test fs.cots_bh_a.name == "COTS Beverton-Holt a"
     @test (fs.cots_senescence_age.val, fs.cots_senescence_age.ptype,
-        fs.cots_senescence_age.dist, fs.cots_senescence_age.dist_params) ==
-        (6.0, "ordered discrete", ADRIA.DiscreteOrderedUniformDist, (3.0, 10.0, 1.0))
-    @test (fs.cots_on.val, fs.cots_on.ptype, fs.cots_on.dist, fs.cots_on.dist_params,
-        fs.cots_on.name) ==
-        (
-        0.0, "unordered categorical", ADRIA.CategoricalDistribution, (0.0, 1.0), "COTS On"
-    )
-    @test fs.cots_larval_conn_mode.dist_params == (0.0, 1.0, 2.0)
+        fs.cots_senescence_age.dist) ==
+        (6.0, "ordered discrete", ADRIA.DiscreteOrderedUniformDist)
+    @test fs.cots_larval_conn_mode.default_dist_params == [0.0, 1.0, 2.0]
     @test (fs.cots_larval_conn_seed.ptype, fs.cots_larval_conn_seed.dist,
-        fs.cots_larval_conn_seed.dist_params) ==
-        ("ordered discrete", ADRIA.DiscreteUniform, (0.0, 1.0e9))
+        fs.cots_larval_conn_seed.default_dist_params) ==
+        ("ordered discrete", ADRIA.DiscreteUniform, [0.0, 1.0e9])
 
     # Edge cases: equal bounds, non-constant bool/categorical, parameter counts
     r = row(PS(:x_e, 1, (1, 1)))

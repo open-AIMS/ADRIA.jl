@@ -2,7 +2,7 @@
 
 julia_version = "1.11.9"
 manifest_format = "2.0"
-project_hash = "9b66e3a64c14a3e78f5420eedd88d942c5052e9d"
+project_hash = "b54fb7cb897f1007b056f8d10e9f84727030ea2c"
 
 [[deps.ADRIAIndicators]]
 git-tree-sha1 = "aaa97fdc8125b525f4b11542cccedc64929826f7"
@@ -13,7 +13,7 @@ version = "0.2.1"
 deps = ["Random"]
 path = "../ADRIAinterfaces"
 uuid = "614a4c2d-c4df-40cc-95b9-f7070135fec7"
-version = "0.1.0"
+version = "0.2.0"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]

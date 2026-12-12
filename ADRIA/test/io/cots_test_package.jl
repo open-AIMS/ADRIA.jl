@@ -72,3 +72,29 @@ function make_cots_test_package(dest::String)::String
     )
     return dest
 end
+
+"""
+    load_cots_domain(path::String, rcp::String; overrides=Dict{Symbol,Any}())
+
+Load the domain at `path` as a fresh domain with the COTS submodel attached.
+"""
+function load_cots_domain(path::String, rcp::String; overrides=Dict{Symbol,Any}())
+    dom = ADRIA.load_domain(path, rcp)
+    ADRIA.attach!(dom, ADRIA.CotsSubmodel(); overrides=overrides)
+    return dom
+end
+
+"""
+    with_cots_columns(scens::DataFrame, dom)::DataFrame
+
+A copy of the scenarios `scens` of a domain without COTS, with the COTS factor columns of
+`dom` (which has COTS attached) at the values of its parameter table.
+"""
+function with_cots_columns(scens::DataFrame, dom)::DataFrame
+    out = copy(scens)
+    ms = ADRIA.model_spec(dom)
+    for r in eachrow(ms[ms.component .== "cots", :])
+        out[!, r.fieldname] .= r.val
+    end
+    return out
+end

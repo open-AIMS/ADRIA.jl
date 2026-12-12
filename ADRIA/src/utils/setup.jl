@@ -111,19 +111,19 @@ end
     set_random_seed(param_set; excluded=String[])::AbstractRNG
 
 Set the RNG seed from `ENV["ADRIA_RNG_SEED"]`. If unset or `"false"`, derives the seed
-from the sum of all non-RCP parameters in `param_set`, excluding the COTS factors
-(`COTS_FACTOR_NAMES`) so that coral-only scenarios keep the seeds they had before the
-COTS component was added.
+from the sum of all non-RCP parameters in `param_set`, excluding `excluded` (the
+parameters of attached submodels) so that attaching a submodel does not change the seeds of
+scenarios.
 
 The derived seed is `floor(Int64, sum(...))`, so scenarios whose parameter sums differ by
 less than one share a seed. `ADRIA_RNG_SEED`, when set, applies to every scenario.
-The COTS factor `cots_larval_conn_seed` does not enter this seed; it seeds a separate
-generator used only for the annual larval-connectivity draws of the COTS submodel.
+`cots_larval_conn_seed`, a parameter of the COTS submodel, seeds a separate generator used
+only for its annual larval-connectivity draws.
 
 # Arguments
 - `param_set` : YAXArray of scenario parameter values for a single run.
-- `excluded` : further factor names left out of the derived seed (those the attached
-    submodels declare with `ADRIAinterfaces.seed_excluded`).
+- `excluded` : factor names left out of the derived seed (the parameters of the attached
+    submodels).
 """
 function set_random_seed(
     param_set::YAXArray; excluded::Vector{String}=String[]
@@ -134,7 +134,7 @@ function set_random_seed(
             Int64,
             sum(
                 param_set[Where(
-                    x -> x != "RCP" && x ∉ COTS_FACTOR_NAMES && x ∉ excluded
+                    x -> x != "RCP" && x ∉ excluded
                 )]
             )
         ) :

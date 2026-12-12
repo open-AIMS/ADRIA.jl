@@ -9,6 +9,8 @@ using Random
 )
 using .MockSubmodels
 @isdefined(with_temp_output_dir) || include(joinpath(@__DIR__, "output_sandbox.jl"))
+@isdefined(with_cots_columns) ||
+    include(joinpath(@__DIR__, "io", "cots_test_package.jl"))
 
 if !@isdefined(TEST_DOMAIN_PATH)
     const TEST_DOMAIN_PATH = joinpath(pkgdir(ADRIA), "test", "data", "Test_domain")
@@ -107,7 +109,8 @@ end
 ADRIAinterfaces.load_inputs(::ThrowMock, ::AbstractString) = error("no inputs")
 
 """
-Submodel that records the `pm_real` value it is given by each scenario that initialises it.
+Submodel that records the `pm_real` value it is given by each scenario that initialises it
+(in `init_state`).
 """
 struct ProbeMock <: ADRIAinterfaces.Submodel
     seen::Vector{Float64}
@@ -116,9 +119,12 @@ end
 ADRIAinterfaces.submodel_name(::ProbeMock) = :probe_mock
 ADRIAinterfaces.parameters(::ProbeMock) =
     [ADRIAinterfaces.ParamSpec(:pm_real, 0.5, (0.0, 1.0))]
-function ADRIAinterfaces.active(m::ProbeMock, params::NamedTuple)
+function ADRIAinterfaces.init_state(
+    m::ProbeMock, ctx::ADRIAinterfaces.SubmodelContext, params::NamedTuple,
+    rng::Random.AbstractRNG
+)
     push!(m.seen, params.pm_real)
-    return false
+    return nothing
 end
 
 """
@@ -161,9 +167,6 @@ end
     dom = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
     scens = ADRIA.sample(dom, 4)
     row = scens[2, :]
-    # Scenarios for domains with ShrinkMock attached: its parameter `mock_on` is a column
-    scens_m = DataFrames.hcat(scens, DataFrames.DataFrame(; mock_on=ones(size(scens, 1))))
-    row_m = scens_m[2, :]
     tf = length(dom.env_layer_md.timeframe)
 
     @testset "no submodels attached by default" begin
@@ -173,60 +176,53 @@ end
     base = ADRIA.run_scenario(dom, row)
     @test base.submodel_logs == (;)
 
-    @testset "COTS runs as a submodel through the hooks" begin
-        # Implicit and first, without being attached; active only with cots_on = 1
-        subs = ADRIA._run_submodels(dom)
-        @test subs[1].model isa ADRIA.CotsSubmodel && length(subs) == 1
+    @testset "COTS runs as an attached submodel through the hooks" begin
+        # Only after attaching; then in every scenario of the domain
+        dom_c = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(dom_c, ADRIA.CotsSubmodel())
+        subs = ADRIA.attached_submodels(dom_c)
+        @test length(subs) == 1 && subs[1].model isa ADRIA.CotsSubmodel
         @test isempty(ADRIA.attached_submodels(dom))
 
-        on = scens[2:2, :]
-        on.cots_on .= 1.0
-        res = ADRIA.run_scenario(dom, on[1, :])
+        on = with_cots_columns(scens[2:2, :], dom_c)
+        res = ADRIA.run_scenario(dom_c, on[1, :])
         @test keys(res.submodel_logs) == (:cots,)
-        @test size(res.submodel_logs.cots.pop) == (tf, 3, dom.coral_growth.n_locs)
-        @test size(res.submodel_logs.cots.condition) == (tf, dom.coral_growth.n_locs)
+        @test size(res.submodel_logs.cots.pop) == (tf, 3, dom_c.coral_growth.n_locs)
+        @test size(res.submodel_logs.cots.condition) == (tf, dom_c.coral_growth.n_locs)
         @test any(!=(0.0), res.submodel_logs.cots.pop)
-
-        # A COTS-off scenario has no active submodel; the COTS cache is not prepared
-        @test isempty(
-            ADRIA._init_submodels(
-                dom, ADRIA.DataCube(Vector(row); factors=names(row)), names(row),
-                ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row)), Random.Xoshiro(1)
-            )
-        )
-        @test isnothing(ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row))[1])
-        @test !isnothing(ADRIA._prepare_submodels(dom, on)[1])
 
         # The shared cache reaches the scenario's COTS state
         ps = ADRIA.DataCube(Vector(on[1, :]); factors=names(on))
-        caches = ADRIA._prepare_submodels(dom, on)
-        cslots = ADRIA._init_submodels(dom, ps, names(on), caches, Random.Xoshiro(1))
+        caches = ADRIA._prepare_submodels(dom_c)
+        @test length(caches) == 1 && !isnothing(caches[1])
+        cslots = ADRIA._init_submodels(dom_c, ps, names(on), caches, Random.Xoshiro(1))
         @test length(cslots) == 1 && cslots[1].state.conn === caches[1]
 
         # The habitable fraction from the context reaches the COTS state
         pc = copy(on)
         pc.cots_per_capita_consumption .= 1.0
         pcs = ADRIA._init_submodels(
-            dom, ADRIA.DataCube(Vector(pc[1, :]); factors=names(pc)), names(pc),
-            ADRIA._prepare_submodels(dom, pc), Random.Xoshiro(1)
+            dom_c, ADRIA.DataCube(Vector(pc[1, :]); factors=names(pc)), names(pc),
+            ADRIA._prepare_submodels(dom_c), Random.Xoshiro(1)
         )
-        @test pcs[1].state.habitable_fraction == Float64.(ADRIA.location_k(dom))
-
-        # COTS on without a prepared cache is an error, not a silent skip
-        @test_throws "COTS cache not prepared" ADRIA._init_submodels(
-            dom, ps, names(on), ADRIA._prepare_submodels(dom, DataFrames.DataFrame(row)),
-            Random.Xoshiro(1)
-        )
+        @test pcs[1].state.habitable_fraction == Float64.(ADRIA.location_k(dom_c))
     end
 
-    @testset "logs of COTS and an attached submodel, COTS first" begin
+    @testset "logs of COTS and an attached submodel, in attach order" begin
         d3 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(d3, ADRIA.CotsSubmodel())
         ADRIA.attach!(d3, ShrinkMock(0.1))
-        on = scens_m[2:2, :]
-        on.cots_on .= 1.0
+        on = with_cots_columns(scens[2:2, :], d3)
         res = ADRIA.run_scenario(d3, on[1, :])
         @test keys(res.submodel_logs) == (:cots, :shrink_mock)
         @test any(!=(0.0), res.submodel_logs.cots.pop)
+
+        # The reverse attach order gives the reverse order of the logs
+        d4 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(d4, ShrinkMock(0.1))
+        ADRIA.attach!(d4, ADRIA.CotsSubmodel())
+        res4 = ADRIA.run_scenario(d4, with_cots_columns(scens[2:2, :], d4)[1, :])
+        @test keys(res4.submodel_logs) == (:shrink_mock, :cots)
     end
 
     @testset "submodel names are checked at attach time" begin
@@ -236,7 +232,6 @@ end
         @test length(ADRIA.attached_submodels(d2)) == 2
         @test_throws "already attached" ADRIA.attach!(d2, NamedMock(:one))
         @test_throws "reserved" ADRIA.attach!(d2, NamedMock(:core))
-        @test_throws "reserved" ADRIA.attach!(d2, NamedMock(:cots))
         @test_throws "reserved" ADRIA.attach!(d2, NamedMock(:coral_cover_log))
         @test_throws "must return a Symbol" ADRIA.attach!(d2, StringNamedMock())
         @test_throws ArgumentError ADRIA.attach!(d2, NamedMock(Symbol("a b")))
@@ -263,7 +258,7 @@ end
         calls = Any[]
         ADRIA.attach!(d2, RecordingMock(:b, calls))
         ADRIA.attach!(d2, NoOpMock())
-        rec = ADRIA._provenance_record(d2, scens)
+        rec = ADRIA._provenance_record(d2)
         @test [m["name"] for m in rec["models"]] == ["b", "NoOpMock"]
         @test all(m["module"] == "Main.MockSubmodels" for m in rec["models"])
         @test [m["type"] for m in rec["models"]] ==
@@ -273,26 +268,13 @@ end
         @test rec["adria_version"] == "v" * string(pkgversion(ADRIA))
         @test rec["julia_version"] == string(VERSION)
         @test isempty(rec["overrides"])
+        @test rec == ADRIA._provenance_record(d2)  # deterministic
 
-        # COTS is listed (after attached submodels) only when a scenario has it on
-        @test !any(m["name"] == "COTS" for m in rec["models"])
-        on = copy(scens)
-        on.cots_on[1] = 1
-        rec_on = ADRIA._provenance_record(d2, on)
-        @test [m["name"] for m in rec_on["models"]] ==
-            ["b", "NoOpMock", "COTS"]
-        @test rec_on == ADRIA._provenance_record(d2, on)  # deterministic
-
-        cots = rec_on["models"][end]
-        @test cots["module"] == "COTSMod"
-        @test cots["version"] == string(pkgversion(ADRIA.COTSMod))
-
-        # Revision and tree hash are those the active manifest records for COTSMod
-        manifest = Base.project_file_manifest_path(Base.active_project())
-        entry = only(ADRIA.TOML.parsefile(manifest)["deps"]["COTSMod"])
-        @test cots["revision"] == get(entry, "repo-rev", nothing)
-        @test cots["tree_hash"] == get(entry, "git-tree-sha1", nothing)
-        @test !isnothing(cots["tree_hash"])  # COTSMod is installed from git, not dev'ed
+        # An attached CotsSubmodel has the ordinary record of an attached model
+        ADRIA.attach!(d2, ADRIA.CotsSubmodel())
+        rec_c = ADRIA._provenance_record(d2)
+        @test [m["name"] for m in rec_c["models"]] == ["b", "NoOpMock", "cots"]
+        @test rec_c["models"][end]["module"] == "ADRIA"
     end
 
     @testset "package revision and tree hash are read from the active manifest" begin
@@ -401,18 +383,30 @@ end
     @testset "COTS provenance is written to the store and read back" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d2, NoOpMock())
-        on = scens[1:1, :]
-        on.cots_on .= 1
+        ADRIA.attach!(d2, ADRIA.CotsSubmodel())
+        on = with_cots_columns(scens[1:1, :], d2)
         rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d2, on, "45"))
         prov = only(ADRIA.provenance(rs))
-        @test prov == ADRIA._provenance_record(d2, on)
-        @test prov["models"][end]["name"] == "COTS"
+        @test prov == ADRIA._provenance_record(d2)
+        @test prov["models"][end]["name"] == "cots"
 
         # Null fields of a model that is not a package reload as `nothing`
         mock = prov["models"][1]
         @test mock["name"] == "NoOpMock"
         @test isnothing(mock["version"]) && isnothing(mock["revision"]) &&
             isnothing(mock["tree_hash"])
+    end
+
+    @testset "logs of an attached submodel are stored in the result set" begin
+        d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        ADRIA.attach!(d2, ShrinkMock(0.1))
+        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d2, scens[1:2, :], "45"))
+        @test keys(rs.logs) == (:shrink_mock,)
+        @test Set(keys(rs.logs.shrink_mock)) == Set((:mock_cover, :mock_calls))
+
+        # No logs without an attached submodel
+        rs0 = with_temp_output_dir(() -> ADRIA.run_scenarios(dom, scens[1:2, :], "45"))
+        @test rs0.logs == NamedTuple()
     end
 
     @testset "a submodel that does nothing leaves the run bit-identical" begin
@@ -427,27 +421,24 @@ end
         calls = Tuple{Symbol,Symbol,Int}[]
         a = RecordingMock(:a, calls)
         b = RecordingMock(:b, calls)
-        off = RecordingMock(:off, calls; on=false)
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
-        for m in (a, off, b)
+        for m in (a, b)
             ADRIA.attach!(d2, m)
         end
         res = ADRIA.run_scenario(d2, row)
 
-        # Attach, then (direct call) validate and prepare in-line, then per-scenario init
-        # for the active submodels only, then steps in attach order followed by records
-        @test calls[1:3] == [(:a, :load_inputs, 0), (:off, :load_inputs, 0),
-            (:b, :load_inputs, 0)]
-        @test calls[4:9] == [(:a, :validate, 0), (:off, :validate, 0), (:b, :validate, 0),
-            (:a, :prepare, 0), (:off, :prepare, 0), (:b, :prepare, 0)]
-        @test calls[10:11] == [(:a, :init_state, 0), (:b, :init_state, 0)]
-        per_step = calls[12:end]
+        # Attach, then (direct call) validate and prepare in-line, then per-scenario init,
+        # then steps in attach order followed by records
+        @test calls[1:2] == [(:a, :load_inputs, 0), (:b, :load_inputs, 0)]
+        @test calls[3:6] == [(:a, :validate, 0), (:b, :validate, 0),
+            (:a, :prepare, 0), (:b, :prepare, 0)]
+        @test calls[7:8] == [(:a, :init_state, 0), (:b, :init_state, 0)]
+        per_step = calls[9:end]
         @test length(per_step) == 4 * (tf - 1)
         for (k, t) in enumerate(2:tf)
             @test per_step[(4 * (k - 1) + 1):(4 * k)] ==
                 [(:a, :step!, t), (:b, :step!, t), (:a, :record!, t), (:b, :record!, t)]
         end
-        @test !any(c -> c[1] == :off && c[2] in (:init_state, :step!, :record!), calls)
 
         # Observers do not change the run, and see the cover of the run itself
         @test isequal(res.raw, base.raw)
@@ -464,13 +455,13 @@ end
         # frac = 0: multiplies by 1.0, identical to no submodel
         d0 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d0, ShrinkMock(0.0))
-        r0 = ADRIA.run_scenario(d0, row_m)
+        r0 = ADRIA.run_scenario(d0, row)
         @test isequal(r0.raw, base.raw)
 
         d1 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d1, ShrinkMock(frac))
         ADRIA.attach!(d1, obs)
-        r1 = ADRIA.run_scenario(d1, row_m)
+        r1 = ADRIA.run_scenario(d1, row)
         @test all(isfinite, r1.raw)
         @test all(>=(0.0), r1.raw)
         # Cover never exceeds the unreduced run's at the first step (same starting cover)
@@ -529,8 +520,8 @@ end
     @testset "run_scenario equals the matching slice of run_scenarios" begin
         d1 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d1, ShrinkMock(0.1))
-        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d1, scens_m, "45"))
-        single = ADRIA.run_scenario(d1, scens_m[3, :])
+        rs = with_temp_output_dir(() -> ADRIA.run_scenarios(d1, scens, "45"))
+        single = ADRIA.run_scenario(d1, scens[3, :])
         @test _rel_cover(single) == rs.outcomes[:relative_cover][scenarios = 3].data
 
         # and the reduction is visible against the run without the submodel (scenario 2)
@@ -572,7 +563,6 @@ end
         # Reactive strategies use run_model locals (cover losses etc.) next to the hook
         # phase; a name clash there broke attached runs once
         sc = ADRIA.sample_guided(dom, 4)
-        sc.mock_on .= 1.0
         for f in ("iv_CAq_strategy", "iv_Fog_strategy", "iv_LvM_strategy")
             sc[!, f] .= 2.0
         end
@@ -626,9 +616,9 @@ end
         # validate/prepare) must stay a small fraction of the run's allocation
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         ADRIA.attach!(d2, ShrinkMock(0.0))  # runs, leaves cover unchanged
-        ADRIA.run_scenario(d2, row_m)  # compile
+        ADRIA.run_scenario(d2, row)  # compile
         detached = @allocated ADRIA.run_scenario(dom, row)
-        attached = @allocated ADRIA.run_scenario(d2, row_m)
+        attached = @allocated ADRIA.run_scenario(d2, row)
         @test attached - detached < 0.02 * detached
     end
 
@@ -696,7 +686,7 @@ end
         @test r.val == 0.5 && !r.is_constant
 
         # Overrides are recorded in the provenance
-        rec = ADRIA._provenance_record(d, scens)
+        rec = ADRIA._provenance_record(d)
         @test [o["param"] for o in rec["overrides"]] ==
             ["pm_cat", "pm_int", "pm_real", "pm_tri"]
         tri = only(filter(o -> o["param"] == "pm_tri", rec["overrides"]))

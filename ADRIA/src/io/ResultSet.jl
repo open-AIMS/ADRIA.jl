@@ -536,10 +536,8 @@ Note: Results are stored in Zarr format. Combining data sets can be
 - Submodel logs (`rs.logs`) are combined over the union of the (submodel, log) pairs of the
   sources and concatenated along scenarios. Logs of different submodels never mix, even if
   they have the same name. Scenarios from a source that has no such log are filled with
-  `NaN`, which tells them apart from scenarios that ran with the model off (zeros). If
-  every source has every log, the logs are zero-filled as usual. The fill value is chosen
-  once for all logs: if any source lacks any log, every submodel log array is created with
-  a `NaN` fill value, which only affects scenarios never written.
+  `NaN`, as do scenarios that were never written. The fill value of every submodel log
+  array is `NaN`, whether or not a source lacks a log.
 - The model specification of each source is kept (`ADRIA.model_specs(rs)`), with
   `ADRIA.scenario_sources(rs)` giving the source of each scenario. `ADRIA.model_spec(rs)` is the
   union of the specifications, the first source winning for a parameter several share,
@@ -699,9 +697,6 @@ function _combine_results(result_sets::Vector{ResultSet})::ResultSet
         push!(sub_specs, g => specs)
     end
 
-    sub_fill =
-        any(rs -> !all(((g, l),) -> _has_log(rs, g, l), sub_pairs), result_sets) ?
-        Float32(NaN) : Float32(0)
     logs = (;
         zip(
             [
@@ -723,7 +718,7 @@ function _combine_results(result_sets::Vector{ResultSet})::ResultSet
                 size(rs1.coral_dhw_tol_log, :species) ÷ size(rs1.iv_CAq_log, :coral_id),
                 batch_size;
                 sub_specs=sub_specs,
-                sub_fill=sub_fill
+                sub_fill=Float32(NaN)
             )
         )...
     )
@@ -1062,7 +1057,7 @@ scenario_sources(rs::ADRIAResultSet)::Vector{Int} = reduce(
 
 What produced each source of the result set, aligned with [`model_specs`](@ref): a
 `Dict` with `adria_version` (leading `v`, as the `ADRIA_VERSION` attr), `julia_version`,
-`interface_version`, `models` (attached submodels in attach order, then COTS if it was on;
+`interface_version`, `models` (the attached submodels in attach order, COTS among them;
 each with `name`, `type`, `module`, `version`, `revision`) and `overrides` (one record per
 parameter overridden when a submodel was attached; empty if none).
 

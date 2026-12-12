@@ -5,7 +5,7 @@ submodels (models that run alongside the coral model).
 
 This package contains contracts only: an abstract `Submodel`, `Phase` types, hook functions
 with no-op defaults (`init_state`, `step!`, `record!`, `log_specs`, `validate`, `prepare`,
-`active`, `seed_excluded`, `load_inputs`, `parameters`), and small concrete types
+`load_inputs`, `parameters`), and small concrete types
 (`ParamSpec`, `LogSpec`, `DomainInfo`, `SubmodelContext`, `CoralStepView`). It has no ADRIA
 types, no model code and no simulation loop, so model packages can depend on it without
 depending on ADRIA.
@@ -78,7 +78,7 @@ reads cover that another has reduced. Do not assume your submodel runs first or 
 that it runs at a fixed position relative to any other submodel, COTS included. Today the
 order is: the built-in COTS submodel (if on), then the others in the order they were
 attached, but this is an implementation detail of the host and will change as COTS moves
-out of ADRIA. `record!` is called for every active submodel after all `step!` calls of the
+out of ADRIA. `record!` is called for every attached submodel after all `step!` calls of the
 timestep, so it sees the cover after all submodels have stepped.
 
 ### Other hooks
@@ -90,14 +90,12 @@ All hooks have no-op defaults; implement the ones you need. In the order the hos
 | `load_inputs(sm, path[, info])` | once, when attached | Load static inputs from the domain data package. `info::DomainInfo` (location ids and timeframe) is optional: the three-argument method falls back to the two-argument one. |
 | `validate(sm, inputs, scenarios)` | once per run | Throw an error to reject a scenario table. |
 | `prepare(sm, ctx)` | once per run | Build a cache shared read-only by all scenarios and threads. |
-| `active(sm, params)` | per scenario | Whether the submodel takes part (`params` holds your declared `parameters`). |
-| `log_specs(sm, ctx)` | per active scenario | Declare output logs (`LogSpec`s). |
-| `init_state(sm, ctx, params, rng)` | per active scenario | Return the mutable per-scenario state. Return a concretely typed value. |
+| `log_specs(sm, ctx)` | per scenario | Declare output logs (`LogSpec`s). |
+| `init_state(sm, ctx, params, rng)` | per scenario | Return the mutable per-scenario state. Return a concretely typed value. |
 | `step!(...)` | each timestep, each phase in `phases(sm)` | See above. |
 | `record!(sm, bufs, state, tstep)` | each timestep, after all `step!` calls | Write the timestep's values into the log buffers `bufs` (row 1 stays zero: stepping starts at timestep 2). Must not mutate coral cover. |
 
-`parameters(sm)` (scenario factors, as `ParamSpec`s), `seed_excluded(sm)` and
-`submodel_name(sm)` are declarations rather than calls in the run loop. Each hook is
+`parameters(sm)` (scenario factors, as `ParamSpec`s) and `submodel_name(sm)` are declarations rather than calls in the run loop. Each hook is
 documented in its docstring.
 
 ## Installation

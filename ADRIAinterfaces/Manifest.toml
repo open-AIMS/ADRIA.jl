@@ -8,7 +8,7 @@ project_hash = "ac5e69117c52573a82d538aefb8abaeeee072d40"
 deps = ["Random"]
 path = "."
 uuid = "614a4c2d-c4df-40cc-95b9-f7070135fec7"
-version = "0.1.0"
+version = "0.2.0"
 
 [[deps.Random]]
 deps = ["SHA"]

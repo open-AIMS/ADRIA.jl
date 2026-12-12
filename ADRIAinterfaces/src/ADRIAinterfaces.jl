@@ -13,9 +13,8 @@ submodel package (or an ADRIA-side adapter for it) depends on it and implements 
 1. Once per run: [`validate`](@ref), then [`prepare`](@ref) (read-only; the result is shared
    by all scenarios and threads). [`load_inputs`](@ref) is called once when the submodel is
    attached to a domain.
-2. Once per scenario: [`active`](@ref) decides whether the submodel takes part. If so,
-   [`log_specs`](@ref) is queried, log buffers are allocated, and [`init_state`](@ref) is
-   called.
+2. Once per scenario: [`log_specs`](@ref) is queried, log buffers are allocated, and
+   [`init_state`](@ref) is called.
 3. Every timestep, in each [`Phase`](@ref) the submodel lists in [`phases`](@ref):
    [`step!`](@ref), then [`record!`](@ref).
 
@@ -35,12 +34,12 @@ using Random: AbstractRNG
 export Submodel, Phase, AfterDisturbances
 export ParamSpec, LogSpec, DomainInfo, SubmodelContext, CoralStepView
 export phases, has_phase, step!, record!, init_state, log_specs, validate, prepare
-export active, seed_excluded, load_inputs, parameters, submodel_name
+export load_inputs, parameters, submodel_name
 export cover, dhw, habitable_area, with_cache, alloc_logs
 
 """Version of this interface. Breaking changes to a hook signature bump the major version;
 adding phases or optional hooks does not."""
-const SUBMODEL_INTERFACE_VERSION = v"0.1.0"
+const SUBMODEL_INTERFACE_VERSION = v"0.2.0"
 
 # --- Types -------------------------------------------------------------------------------
 
@@ -279,7 +278,7 @@ The only window a [`step!`](@ref) hook has on the coral model at a phase.
   location's habitable area** (not absolute area; multiply by `habitable_area` for area).
   **Mutable in place, decrease only**: a hook may reduce any entry (down to zero) and must
   never increase one. The host snapshots cover before the submodel phase and, when any
-  submodel is active, checks per cell that the value after the phase is `<=` the value
+  submodel is attached, checks per cell that the value after the phase is `<=` the value
   before (exact comparison) and raises an error otherwise, so an increase of any size is
   caught, including one that only offsets a disturbance loss or fills an empty cell. The
   reduction is then propagated to the coral groups through the survival ratio.
@@ -366,23 +365,6 @@ threads, e.g. a sparse connectivity matrix. Default: `nothing`.
 prepare(::Submodel, ::SubmodelContext) = nothing
 
 """
-    active(sm::Submodel, params::NamedTuple)::Bool
-
-Whether the submodel takes part in a scenario. `params` holds this submodel's declared
-parameters ([`parameters`](@ref)) by name, with the scenario's values. When `false`, no hook
-is called and no log is allocated for that scenario. Default: `true`.
-"""
-active(::Submodel, params::NamedTuple)::Bool = true
-
-"""
-    seed_excluded(sm::Submodel)::Vector{Symbol}
-
-Names of factors that must not contribute to the scenario's random seed (so that switching
-or tuning the submodel does not reshuffle the coral model's random draws). Default: none.
-"""
-seed_excluded(::Submodel)::Vector{Symbol} = Symbol[]
-
-"""
     log_specs(sm::Submodel, ctx::SubmodelContext)::Vector{LogSpec}
 
 Output logs the submodel wants. Their names must be unique within the submodel (logs are
@@ -402,7 +384,7 @@ end
 """
     init_state(sm::Submodel, ctx::SubmodelContext, params::NamedTuple, rng::AbstractRNG)
 
-Called once per active scenario. Returns the mutable per-scenario state handed to
+Called once per scenario. Returns the mutable per-scenario state handed to
 [`step!`](@ref) and [`record!`](@ref). Return a concretely typed value. `params` holds the
 submodel's declared parameters by name. `rng` is the scenario's random stream (interim: the
 coral model's; a dedicated stream per submodel is planned, so do not rely on draw
@@ -429,7 +411,7 @@ end
 """
     record!(sm::Submodel, bufs::NamedTuple, state, tstep::Int)::Nothing
 
-Called once per timestep for every active submodel, after all submodels' [`step!`](@ref)
+Called once per timestep for every attached submodel, after all submodels' [`step!`](@ref)
 calls at [`AfterDisturbances`](@ref) of that timestep (so: all steps, then all records,
 each in the host's run order), whether or not the submodel lists any phase. Writes the
 timestep's values into `bufs`, the buffers allocated for this submodel from

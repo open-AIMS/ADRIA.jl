@@ -42,19 +42,14 @@ mutable struct ADRIADomain <: Domain
     # Parameters
     spec_store::SpecStore  # table of model factors (source of truth for values and bounds)
     sim_constants::SimConstants
-
-    const cots_inputs::CotsInputs  # optional COTS inputs from the data package
 end
-
-cots_inputs(domain::ADRIADomain)::CotsInputs = domain.cots_inputs
 
 """
 Barrier function to create Domain struct without specifying Intervention, Criteria, Coral
 or SimConstant parameters, which are constructed internally.
 
 Coral and growth acceleration parameters are taken from `calib_params_fn` when given, and
-default to ADRIA values otherwise. `cots_inputs` holds the optional COTS inputs of the data
-package (see `CotsInputs`); none by default.
+default to ADRIA values otherwise.
 """
 function Domain(
     name::String,
@@ -71,8 +66,7 @@ function Domain(
     DHW::YAXArray,
     wave::YAXArray,
     cyclone_mortality::YAXArray;
-    calib_params_fn::String="",
-    cots_inputs::CotsInputs=CotsInputs()
+    calib_params_fn::String=""
 )::ADRIADomain where {T<:Union{Float32,Float64}}
     sim_constants::SimConstants = SimConstants()
     if has_MCB_scenarios(DHW)
@@ -129,8 +123,7 @@ function Domain(
         [(weight=1.0, target_locs=location_ids)],
         location_ids,
         spec_store,
-        sim_constants,
-        cots_inputs
+        sim_constants
     )
 end
 
@@ -278,11 +271,7 @@ function Domain(
         dhw,
         waves,
         cyclone_mortality;
-        calib_params_fn=calib_params_fn,
-        cots_inputs=ADRIAinterfaces.load_inputs(
-            CotsSubmodel(), dpkg_path,
-            ADRIAinterfaces.DomainInfo(connectivity.loc_ids, Int64.(timeframe))
-        )
+        calib_params_fn=calib_params_fn
     )
 end
 

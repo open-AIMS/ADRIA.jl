@@ -4,7 +4,8 @@ Table-backed parameter store of a Domain.
 A Domain holds one `SpecStore`: a plain `DataFrame` with one row per model factor, in
 component order (`EnvironmentalLayer`, `Intervention`, `CAqCriteriaWeights`,
 `FogCriteriaWeights`, `LvMCriteriaWeights`, `DepthThresholds`, `Coral`,
-`GrowthAcceleration`, `DepthAttenuation`, `LowDHWBleaching`, `CotsParams`).
+`GrowthAcceleration`, `DepthAttenuation`, `LowDHWBleaching`), followed by the parameters of
+the submodels attached with `attach!`, one component per submodel, in attach order.
 
 The table is the source of truth for factor values and bounds. It replaces the
 `ModelParameters.Model` the Domain used to hold: every `Model` operation (`DataFrame(model)`,
@@ -17,7 +18,7 @@ changed default cannot silently diverge from the table:
 
 - `Coral` and `GrowthAcceleration` from `_build_coral_fields` / `_build_growth_acceleration_fields`
   (the same builders that generate their structs),
-- `DepthAttenuation`, `LowDHWBleaching` and `CotsParams` from their `_*_specs` builders (the
+- `DepthAttenuation` and `LowDHWBleaching` from their `_*_specs` builders (the
   same factor definitions their struct defaults use),
 - the remaining components by reading the `Param` fields of a default instance (`Intervention()`,
   `CAqCriteriaWeights()`, ..., and `EnvironmentalLayer(dhw, wave, cyclone)` /
@@ -55,7 +56,7 @@ Base.copy(s::SpecStore)::SpecStore =
     SpecStore(deepcopy(s.tbl), copy(s.row_of), copy(s.submodels))
 
 """
-    spec_components()::NTuple{11,DataType}
+    spec_components()::NTuple{10,DataType}
 
 Components of the parameter table, in row order. The single definition of which components
 a domain's table holds (`build_spec_store` and the tests use it). A function, not a constant,
@@ -64,7 +65,7 @@ because some of the component types are defined after this file is included.
 spec_components() = (
     EnvironmentalLayer, Intervention, CAqCriteriaWeights, FogCriteriaWeights,
     LvMCriteriaWeights, DepthThresholds, Coral, GrowthAcceleration, DepthAttenuation,
-    LowDHWBleaching, CotsParams
+    LowDHWBleaching
 )
 
 _component_name(component)::String = replace(string(component), "ADRIA." => "")
@@ -114,7 +115,7 @@ end
 Assemble the parameter table of a domain from the component definitions (see `SpecStore`).
 `env` and `intervention` carry the data dependent factor ranges (number of DHW, wave and
 cyclone scenarios; MCB albedo and duration levels). Calibration `calib` overrides default
-`Coral`, `GrowthAcceleration`, `DepthAttenuation`, `LowDHWBleaching` and `CotsParams` values.
+`Coral`, `GrowthAcceleration`, `DepthAttenuation` and `LowDHWBleaching` values.
 
 The growth limit caps (`_cap_growth_bounds!`) are applied.
 """
@@ -147,8 +148,7 @@ function build_spec_store(
             _build_growth_acceleration_fields(ga_bounds; overrides=ga_ovr)
         ),
         DepthAttenuation => _eff_dhw_specs(; overrides=calib.depth_atten),
-        LowDHWBleaching => _low_dhw_bleach_specs(; overrides=calib.low_dhw),
-        CotsParams => _cots_specs(; overrides=calib.cots)
+        LowDHWBleaching => _low_dhw_bleach_specs(; overrides=calib.low_dhw)
     )
     # Every component must be listed in `spec_components()` and vice versa
     Set(keys(specs)) == Set(spec_components()) || error(

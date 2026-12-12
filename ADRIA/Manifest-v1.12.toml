@@ -2,7 +2,7 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "47dfbaf5591277527120419796cb54abb12820b6"
+project_hash = "82c5989d5ffd32f5ff3c4b0666c615ae5b81249e"
 
 [[deps.ADRIA]]
 deps = ["ADRIAIndicators", "ADRIAinterfaces", "ArchGDAL", "Bootstrap", "COTSMod", "CSV", "Clustering", "Combinatorics", "CoralBlox", "CpuId", "DataFrames", "DataStructures", "Dates", "DimensionalData", "Distances", "Distributed", "Distributions", "FileIO", "GDAL_jll", "GeoDataFrames", "GeoFormatTypes", "GeoInterface", "Glob", "Graphs", "ImageIO", "Interpolations", "JMcDM", "JSON", "LERC_jll", "LinearAlgebra", "Logging", "ModelParameters", "NetCDF", "OnlineStats", "OrderedCollections", "Pkg", "PkgVersion", "PrecompileTools", "Printf", "ProgressMeter", "QuasiMonteCarlo", "Random", "Reexport", "RelocatableFolders", "Serialization", "Setfield", "SimpleWeightedGraphs", "SparseArrays", "SpecialFunctions", "StaticArrays", "Statistics", "StatsBase", "StatsFuns", "TOML", "YAXArrays", "Zarr"]
@@ -22,7 +22,7 @@ version = "0.2.1"
 deps = ["Random"]
 path = "../ADRIAinterfaces"
 uuid = "614a4c2d-c4df-40cc-95b9-f7070135fec7"
-version = "0.1.0"
+version = "0.2.0"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]

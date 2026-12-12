@@ -104,14 +104,21 @@ from a shell that has `git` and `julia` on `PATH`.
 
 ## What is compared
 
-`driver.jl` runs a fixed-seed ensemble on `Test_domain` (RCP 45): 8 guided scenarios with
-COTS off, the same 8 with COTS on (juvenile predation on for half), and 4 unguided
-scenarios with COTS off and on (`mixed` case, 24 scenarios), the 8 guided COTS-off
-scenarios alone (`cots_off` case, a store without COTS logs), and 4 guided COTS-off plus 4
-COTS-on scenarios on a domain with the `ShrinkMock(0.1)` test submodel attached
-(`attached` case: the submodel hook path, the per-cell decrease-only check and the
-propagation of the reduced cover). The submodel's own logs are not written to the store;
-the case checks its effect on the outcomes.
+`driver.jl` runs a fixed-seed ensemble on `Test_domain` (RCP 45), with the same scenarios
+whether COTS is switched by the `cots_on` factor (revs before stage 3b-ii) or is a submodel
+attached with `attach!` (after): `cots_off` (8 guided scenarios without COTS, a store
+without COTS logs), `cots_on` (the 8 guided ones with COTS, juvenile predation on for half,
+and 4 unguided ones with COTS), `overrides` (4 guided scenarios with COTS, juvenile
+predation on and `cots_bh_a` = 1.2: the `attach!` overrides against the same values in the
+scenarios), `attached` (4 guided scenarios with COTS on a domain with the `ShrinkMock(0.1)`
+test submodel attached) and `attached_off` (the same without COTS). The `attached` cases
+exercise the submodel hook path, the per-cell decrease-only check and the propagation of the
+reduced cover; the mock's own logs are not compared across revs that did not store them.
+
+The scenario tables of the two sides differ by the COTS factor columns, so a comparison of
+a rev before stage 3b-ii with one after it needs `--ignore-factor-prefix cots_`: the `cots_`
+columns of `inputs` and rows of `model_spec.csv` are then left out, and everything else
+stays exact.
 
 `ShrinkMock` is defined in `driver.jl` itself (a pinned copy of the test mock in
 `ADRIAinterfaces/test/MockSubmodels.jl`), so the reference and the candidate run identical

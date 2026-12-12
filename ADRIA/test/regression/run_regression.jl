@@ -273,7 +273,7 @@ end
     parse_compare_args(args)::NamedTuple
 
 Split the arguments of `compare` / `compare-dirs` into the positionals and the options for
-compare.jl (`--tol X`, `--driver-variant`), which may come before, between or after them.
+compare.jl (`--tol X`, `--driver-variant`, `--ignore-factor-prefix P`), which may come before, between or after them.
 Refuses on an unknown option, a missing or non-numeric `--tol` value, or too many
 positionals.
 """
@@ -291,6 +291,10 @@ function parse_compare_args(args, max_positional::Int=2)
         elseif a == "--driver-variant"
             push!(extra, a)
             i += 1
+        elseif a == "--ignore-factor-prefix"
+            i < length(args) || die("--ignore-factor-prefix needs a value")
+            push!(extra, a, args[i + 1])
+            i += 2
         elseif startswith(a, "--")
             die("unknown option $a")
         else

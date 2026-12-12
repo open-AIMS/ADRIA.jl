@@ -102,10 +102,10 @@ using ADRIA.CSV, ADRIA.DataFrames
         @test models[3].N[1] == 3.0 * 0.8
     end
 
-    @testset "the domain carries the inputs" begin
-        dom = ADRIA.load_domain(pkg, "45")
-        @test !isnothing(dom.cots_inputs.reef_forcing)
-        @test ADRIA.cots_connectivity(dom) === dom.cots_inputs.conn
-        @test dom.cots_inputs.initial_state == inputs.initial_state
+    @testset "attaching COTS loads the inputs of the data package" begin
+        dom = load_cots_domain(pkg, "45")
+        loaded = only(ADRIA.attached_submodels(dom)).inputs
+        @test !isnothing(loaded.reef_forcing)
+        @test loaded.initial_state == inputs.initial_state
     end
 end

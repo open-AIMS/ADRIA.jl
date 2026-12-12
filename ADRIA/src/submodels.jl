@@ -1,7 +1,6 @@
 # Plumbing that lets the run loop call the hooks of ADRIAinterfaces on the submodels of a
-# domain: the implicit COTS submodel, then those attached to the domain (see `attach!`).
-# With COTS off and no submodel attached, no submodel is stepped and the run is unchanged
-# (no extra RNG draws).
+# domain: the submodels attached to it (see `attach!`). With none attached, no submodel is
+# stepped and the run is unchanged (no extra RNG draws).
 
 using TOML: TOML
 using ADRIAinterfaces: ADRIAinterfaces
@@ -32,10 +31,9 @@ attached_submodels(domain::Domain)::Vector{AttachedSubmodel} = domain.spec_store
 
 """
 Names a submodel may not have: its name is the group its logs are stored and loaded under
-(`rs.logs.<name>`). `core` is kept for the core logs; `cots` is the group of the logs
-of the built-in COTS submodel (`CotsSubmodel`).
+(`rs.logs.<name>`). `core` is kept for the core logs.
 """
-const RESERVED_SUBMODEL_NAMES = (:core, :cots)
+const RESERVED_SUBMODEL_NAMES = (:core,)
 
 """
     _reserved_submodel_names()::Tuple
@@ -50,7 +48,7 @@ _reserved_submodel_names()::Tuple = (RESERVED_SUBMODEL_NAMES..., Symbol.(CORE_LO
 
 Name of `model` (`ADRIAinterfaces.submodel_name`), which names the group of its logs in the
 result set. Throws an `ArgumentError` if the name is not a `Symbol`, is not a valid Julia
-identifier, is reserved (`core`, `cots` or the name of a core log, see
+identifier, is reserved (`core` or the name of a core log, see
 [`_reserved_submodel_names`](@ref)) or is already used by a submodel attached to `domain`.
 Two instances of one model type share a name unless the type defines `submodel_name` per
 instance, so such instances cannot be attached together otherwise.
@@ -86,21 +84,6 @@ function _check_submodel_name(domain::Domain, model::Submodel)::Symbol
         )
 
     return name
-end
-
-"""
-    _run_submodels(domain::Domain)::Vector{AttachedSubmodel}
-
-The submodels a run steps, in order: the COTS submodel, which every domain runs implicitly
-(see [`CotsSubmodel`](@ref); it is active in the scenarios with `cots_on` = 1 only),
-followed by the submodels attached to `domain`. Interim: COTS is run implicitly rather than
-attached, until the COTS switch (stage 3b-ii).
-"""
-function _run_submodels(domain::Domain)::Vector{AttachedSubmodel}
-    return AttachedSubmodel[
-        AttachedSubmodel(CotsSubmodel(), cots_inputs(domain)),
-        attached_submodels(domain)...
-    ]
 end
 
 """
@@ -288,7 +271,8 @@ component either. Parameter names must not already be factors of the domain, be 
 `mb_rate_scale`, `linear_extension_scale`, `iv_CAq_N`). Throws an
 `ArgumentError` for these and for an override naming a parameter the model does not
 declare or otherwise invalid, and a `DomainError` for an override outside the declared
-bounds.
+bounds. Errors of the model's own `load_inputs` (for `CotsSubmodel`, a malformed data
+package input) pass through unchanged.
 
 Attached parameters never enter the per-scenario random seed (see `set_random_seed`), and a
 scenario table without the columns of an attached model is refused by `run_scenarios`.
@@ -420,8 +404,7 @@ end
 """
     _validate_submodels(domain::Domain, scens::DataFrame)::Nothing
 
-Call `validate` of each submodel of the run, COTS included (once per run, before any
-scenario runs). Throws an `ArgumentError` naming the submodel if `scens` lacks a parameter
+Call `validate` of each attached submodel (once per run, before any scenario runs). Throws an `ArgumentError` naming the submodel if `scens` lacks a parameter
 column of an attached submodel.
 """
 function _validate_submodels(domain::Domain, scens::DataFrame)::Nothing
@@ -440,7 +423,7 @@ function _validate_submodels(domain::Domain, scens::DataFrame)::Nothing
         )
     end
 
-    for a in _run_submodels(domain)
+    for a in attached_submodels(domain)
         ADRIAinterfaces.validate(a.model, a.inputs, scens)
     end
     return nothing
@@ -448,56 +431,27 @@ end
 
 """
     _prepare_submodels(domain::Domain)::Vector{Any}
-    _prepare_submodels(domain::Domain, scens::Union{Nothing,DataFrame})::Vector{Any}
 
-Call `prepare` of each submodel of the run, COTS included (once per run). The caches are
-shared, read-only, by all scenarios and threads. With `scens`, the cache of a submodel no
-scenario uses is `nothing` (see [`_needed`](@ref)), so a COTS-off run pays nothing for COTS.
+Call `prepare` of each attached submodel (once per run). The caches are shared, read-only,
+by all scenarios and threads.
 """
 function _prepare_submodels(domain::Domain)::Vector{Any}
-    return _prepare_submodels(domain, nothing)
-end
-function _prepare_submodels(domain::Domain, scens::Union{Nothing,DataFrame})::Vector{Any}
     return Any[
-        _needed(a.model, scens) ?
-        ADRIAinterfaces.prepare(a.model, _submodel_context(domain, a)) : nothing
-        for a in _run_submodels(domain)
+        ADRIAinterfaces.prepare(a.model, _submodel_context(domain, a)) for
+        a in attached_submodels(domain)
     ]
-end
-
-"""
-    _needed(model::Submodel, scens)::Bool
-
-Whether any scenario in `scens` can run `model`. Attached submodels are always needed;
-COTS is needed only if some scenario has `cots_on` = 1 (always, if `scens` is `nothing`).
-"""
-_needed(::Submodel, scens)::Bool = true
-_needed(::CotsSubmodel, scens::DataFrame)::Bool = _any_cots_on(scens)
-
-"""
-    _any_cots_on(scens::DataFrame)::Bool
-
-Whether any scenario in `scens` has COTS on (`cots_on` = 1).
-"""
-function _any_cots_on(scens::DataFrame)::Bool
-    return "cots_on" in names(scens) && any(==(1), scens.cots_on)
 end
 
 """
     _submodel_seed_excluded(domain::Domain)::Vector{String}
 
-Factors left out of the random seed: all parameters of the attached submodels (so attaching
-a model never changes the seed of a scenario), and those a submodel lists with the
-`seed_excluded` hook.
+Factors left out of the random seed: all parameters of the attached submodels, so attaching
+a model never changes the seed of a scenario.
 """
 function _submodel_seed_excluded(domain::Domain)::Vector{String}
-    subs = attached_submodels(domain)
-    isempty(subs) && return String[]
     return String[
-        string(f) for a in subs for f in vcat(
-            Symbol[p.name for p in ADRIAinterfaces.parameters(a.model)],
-            ADRIAinterfaces.seed_excluded(a.model)
-        )
+        string(p.name) for a in attached_submodels(domain) for
+        p in ADRIAinterfaces.parameters(a.model)
     ]
 end
 
@@ -513,7 +467,7 @@ function _submodel_params(model::Submodel, param_set::YAXArray, factor_names)::N
     return NamedTuple{names}(vals)
 end
 
-# Per-scenario state of one active submodel. Concretely typed, so that a tuple of slots
+# Per-scenario state of one attached submodel. Concretely typed, so that a tuple of slots
 # is stepped without dynamic dispatch.
 struct _SubmodelSlot{M<:Submodel,C,S,B<:NamedTuple}
     model::M
@@ -525,18 +479,16 @@ end
 """
     _init_submodels(domain, param_set, factor_names, caches, rng)::Tuple
 
-Per scenario: for each submodel of the run (see [`_run_submodels`](@ref)) that is `active`
-for this scenario, build its context, allocate its logs and call `init_state`. Returns a
-tuple of slots (empty when no submodel is active).
+Per scenario: for each attached submodel, build its context, allocate its logs and call
+`init_state`. Returns a tuple of slots (empty when no submodel is attached).
 """
 function _init_submodels(
     domain::Domain, param_set::YAXArray, factor_names, caches::Vector{Any}, rng
 )::Tuple
-    subs = _run_submodels(domain)
+    subs = attached_submodels(domain)
     slots = []
     for (i, a) in enumerate(subs)
         params = _submodel_params(a.model, param_set, factor_names)
-        ADRIAinterfaces.active(a.model, params) || continue
         ctx = ADRIAinterfaces.with_cache(_submodel_context(domain, a), caches[i])
         specs = ADRIAinterfaces.log_specs(a.model, ctx)
         _check_unique_log_names(ADRIAinterfaces.submodel_name(a.model), specs)
@@ -566,10 +518,10 @@ end
 """
     _submodel_logs(slots::Tuple)::NamedTuple
 
-Logs of the active submodels of a run that have any, grouped by submodel name:
-`(name = (log = buffer, ...), ...)`, the COTS logs (`cots`) first. Returned by `run_model`
-as `submodel_logs`. The `submodel_logs` of the collected scenario results are the logs
-written to the result store, today those of COTS only (see `_cots_log_results`).
+Logs of the attached submodels of a run that have any, grouped by submodel name:
+`(name = (log = buffer, ...), ...)`, in attach order. Returned by `run_model` as
+`submodel_logs`; these are the logs written to the result store (see
+`_submodel_log_results`).
 """
 function _submodel_logs(slots::Tuple)::NamedTuple
     logging = filter(s -> !isempty(s.bufs), collect(Any, slots))
@@ -583,7 +535,7 @@ end
     _step_submodels!(slots, phase, view, tstep, year)::Nothing
 
 Phase hook position: after core disturbances (bleaching, cyclones), before survival is
-propagated. Submodels step in run order (COTS first, then attach order), then record.
+propagated. Submodels step in attach order, then record.
 
 Function barrier: `slots` is only known as an abstract `Tuple` in `run_model`, so each call
 to these hooks is a dynamic dispatch. The callee is compiled for the concrete slot types
@@ -613,7 +565,7 @@ end
 
 Enforce the submodel contract that cover may only decrease: per cell, `after <= before`
 (exact), where `before` is the cover snapshot taken just before the submodel phase.
-Only called when a submodel is active (COTS included). The comparison is exact on purpose,
+Only called when a submodel is attached. The comparison is exact on purpose,
 so a submodel that rescales cover must not round a value up by even one ulp. NaN and
 negative values also fail.
 
@@ -717,34 +669,20 @@ function _model_provenance(model::Submodel)::Dict{String,Any}
 end
 
 """
-    _provenance_record(domain::Domain, scens::DataFrame)::Dict{String,Any}
+    _provenance_record(domain::Domain)::Dict{String,Any}
 
 What produced a run, written to the result store: ADRIA (with a leading `v`, like the
 `ADRIA_VERSION` attr; other versions are plain), Julia and submodel interface versions;
-`models`, the attached submodels in attach order followed by the built-in COTS model
-(`COTSMod`, with its package version, manifest revision and tree hash) when any scenario
-has `cots_on = 1`; and `overrides`, one record per parameter overridden in `attach!`
+`models`, the attached submodels in attach order (a submodel in a package reports that
+package's version, revision and tree hash); and `overrides`, one record per parameter overridden in `attach!`
 (`model`, `param`, `nominal`, `dist`, `dist_params`), in attach order (the values the
 scenarios took are in `inputs`).
 Deterministic for a given run apart from the versions.
 """
-function _provenance_record(domain::Domain, scens::DataFrame)::Dict{String,Any}
+function _provenance_record(domain::Domain)::Dict{String,Any}
     models = Dict{String,Any}[
         _model_provenance(a.model) for a in attached_submodels(domain)
     ]
-
-    if _any_cots_on(scens)
-        cots_ver = pkgversion(COTSMod)
-        push!(
-            models,
-            Dict{String,Any}(
-                "name" => "COTS", "type" => "builtin", "module" => "COTSMod",
-                "version" => isnothing(cots_ver) ? nothing : string(cots_ver),
-                "revision" => _pkg_revision("COTSMod"),
-                "tree_hash" => _pkg_tree_hash("COTSMod")
-            )
-        )
-    end
 
     return Dict{String,Any}(
         "adria_version" => "v" * string(pkgversion(@__MODULE__)),

@@ -1,7 +1,7 @@
 # Compare two result directories written by driver.jl by decoded contents.
 #
 #   julia --project=<checkout>/ADRIA compare.jl <ref_dir> <cand_dir> [--tol 1e-4]
-#       [--driver-variant]
+#       [--driver-variant] [--ignore-factor-prefix cots_]
 #
 # Exit code 0 = identical (or within --tol for outcomes), 1 = differences, 2 = usage error
 # or an environment mismatch that makes an exact comparison meaningless (see META below),
@@ -17,6 +17,11 @@
 # and arrays are still compared).
 # Ranks, intervention logs (rankings, coral_aquaculture, larval_methods, shading_log) and the inputs table are ALWAYS exact; `--tol`
 # only relaxes the other arrays (outcomes, other logs) to a max abs difference.
+#
+# `--ignore-factor-prefix P` leaves the factors whose name starts with P out of the comparison
+# of the `inputs` table (columns) and `model_spec.csv` (rows), on both sides. It is for a
+# stage that adds or removes a model's factors (3b-ii: the COTS factors, `cots_`); everything
+# else, and the values of the remaining columns, stay exact.
 #
 # META: `<dir>/META` (key=value lines: julia_version, threads, driver, driver_sha256,
 # source, os, arch; keys and values are whitespace-trimmed) next to the case dirs, written
@@ -49,6 +54,12 @@ const ALWAYS_EXACT = [
 ]
 
 const IGNORED_DIRS = Set(["spatial", "spatial_data"])
+
+"""
+Prefix of the factor names left out of the `inputs` and `model_spec.csv` comparison
+(`--ignore-factor-prefix`); empty compares every factor.
+"""
+const IGNORED_FACTOR_PREFIX = Ref("")
 
 """
     is_ignored(rel::String)
@@ -140,20 +151,36 @@ function compare_attrs!(rep, id, ref_dir, cand_dir)
     end
 end
 
+"""
+    without_ignored_columns(a::AbstractMatrix, dir::String)
+
+The `inputs` values `a` of the array at `dir` without the columns of the ignored factors
+(see `IGNORED_FACTOR_PREFIX`), named by the `columns` attr of the array.
+"""
+function without_ignored_columns(a::AbstractMatrix, dir::String)
+    cols = JSON.parsefile(joinpath(dir, ".zattrs"))["columns"]
+    return a[:, .!startswith.(string.(cols), IGNORED_FACTOR_PREFIX[])]
+end
+
 function compare_array!(rep, id, path, ref_dir, cand_dir, tol)
     rep.n_arrays += 1
+    ignoring = path == "inputs" && !isempty(IGNORED_FACTOR_PREFIX[])
     ma = JSON.parsefile(joinpath(ref_dir, ".zarray"))
     mb = JSON.parsefile(joinpath(cand_dir, ".zarray"))
     for f in ("dtype", "shape", "chunks", "fill_value", "order")
+        (ignoring && f in ("shape", "chunks")) && continue
         isequal(ma[f], mb[f]) ||
             push!(rep.diffs, "$id: $f differs ($(ma[f]) vs $(mb[f]))")
     end
-    compare_attrs!(rep, id, ref_dir, cand_dir)
-    (isequal(ma["shape"], mb["shape"]) && isequal(ma["dtype"], mb["dtype"])) ||
+    ignoring || compare_attrs!(rep, id, ref_dir, cand_dir)
+    (ignoring || isequal(ma["shape"], mb["shape"])) && isequal(ma["dtype"], mb["dtype"]) ||
         return nothing
 
     a = Array(zopen(ref_dir))
     b = Array(zopen(cand_dir))
+    if path == "inputs" && !isempty(IGNORED_FACTOR_PREFIX[])
+        a, b = without_ignored_columns(a, ref_dir), without_ignored_columns(b, cand_dir)
+    end
     exact = any(p -> path == p || startswith(path, p * "/"), ALWAYS_EXACT)
     if exact || isnothing(tol) || !(eltype(a) <: AbstractFloat)
         if !isequal(a, b)
@@ -173,8 +200,17 @@ function compare_array!(rep, id, path, ref_dir, cand_dir, tol)
     return nothing
 end
 
-"""Lines of model_spec.csv without the `# Generated with ... on <time>` header comment."""
-spec_lines(f) = filter(l -> !startswith(l, "#"), readlines(f))
+"""
+Lines of model_spec.csv without the `# Generated with ... on <time>` header comment, and
+without the rows of the ignored factors (see `IGNORED_FACTOR_PREFIX`; the factor name is
+the second field).
+"""
+function spec_lines(f)
+    ignored(l) =
+        !isempty(IGNORED_FACTOR_PREFIX[]) &&
+        startswith(get(split(l, ','), 2, ""), IGNORED_FACTOR_PREFIX[])
+    return filter(l -> !startswith(l, "#") && !ignored(l), readlines(f))
+end
 
 function compare_store!(rep, name, ref, cand, tol)
     clash_a, clash_b = String[], String[]
@@ -326,6 +362,11 @@ function main(args)
         if args[i] == "--driver-variant"
             driver_variant = true
             i += 1
+        elseif args[i] == "--ignore-factor-prefix"
+            i < length(args) ||
+                (println(stderr, "--ignore-factor-prefix needs a value"); return 2)
+            IGNORED_FACTOR_PREFIX[] = args[i + 1]
+            i += 2
         elseif args[i] == "--tol"
             i < length(args) || (println(stderr, "--tol needs a value"); return 2)
             tol = tryparse(Float64, args[i + 1])
@@ -338,7 +379,10 @@ function main(args)
     end
 
     if length(pos) != 2
-        println(stderr, "usage: compare.jl ref_dir cand_dir [--tol X] [--driver-variant]")
+        println(
+            stderr,
+            "usage: compare.jl ref_dir cand_dir [--tol X] [--driver-variant] [--ignore-factor-prefix P]"
+        )
         return 2
     end
 

@@ -28,12 +28,12 @@ end
     using ADRIA: DataFrames
 
     # A source without two of the factors (as from a run of another model version)
-    dropped = [:cots_on, :cots_juvenile_predation]
+    dropped = [:low_dhw_bleach_reduction, :low_dhw_bleach_threshold]
     rs_a = let r = TEST_RS
         ADRIA.@set! r.inputs = DataFrames.select(r.inputs, DataFrames.Not(dropped))
         r
     end
-    @test !(:cots_on in propertynames(rs_a.inputs))
+    @test !(:low_dhw_bleach_reduction in propertynames(rs_a.inputs))
 
     for (a, b) in ((TEST_RS, rs_a), (rs_a, TEST_RS))
         combined = with_temp_output_dir(() -> ADRIA.combine_results(a, b))
@@ -87,7 +87,8 @@ end
     # The first source wins for a shared factor; a factor only the second has is taken
     # from it
     @test val_of(ms, shared) == 99.0
-    @test val_of(ms, :cots_on) == val_of(TEST_RS.model_spec, :cots_on)
+    @test val_of(ms, :low_dhw_bleach_reduction) ==
+        val_of(TEST_RS.model_spec, :low_dhw_bleach_reduction)
     flipped = with_temp_output_dir(() -> ADRIA.combine_results(TEST_RS, rs_b))
     @test val_of(ADRIA.model_spec(flipped), shared) == val_of(TEST_RS.model_spec, shared)
 
@@ -111,7 +112,7 @@ end
     in_table(f) = string(f) in names(TEST_RS.inputs)
     spread(f) = in_table(f) && length(unique(col_vals(TEST_RS, f))) > 1
     varying = first(filter(spread, ms.fieldname[.!ms.is_constant]))
-    constant = :cots_on
+    constant = :low_dhw_bleach_reduction
     @test row_of(ms, constant).is_constant
 
     # A source in which `varying` is held at a value outside its bounds in TEST_RS and
