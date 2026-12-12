@@ -61,7 +61,7 @@ For other packages, use:
 - `@JuliaRegistrator register subdir=ADRIAinterfaces`
 
 ADRIA depends on ADRIAinterfaces. Until ADRIAinterfaces is registered, `ADRIA/Project.toml`
-carries a `[sources]` path entry for it (as it does for COTSMod); a released ADRIA cannot be
+carries a `[sources]` path entry for it; a released ADRIA cannot be
 installed from the registry without that dependency being registered, so **register
 ADRIAinterfaces first**, and only then register the ADRIA release that depends on it. Once
 registered, keep the `[sources]` entry (it only applies inside the monorepo) and keep the
@@ -102,3 +102,11 @@ Deploying a Release Candidate follows the same steps as "Public" releases, excep
    e.g., `ADRIA-v1.2.3-rc.1`, `ADRIAviz-v1.2.3-rc.2`, `ADRIAanalysis-v1.0.0-rc.1`, etc.
 - Untick "Set as the latest release" and tick the "Set as a pre-release" option.
 - Ignore Step 8 through 10; DO NOT trigger the `JuliaRegistrator` bot.
+
+## COTS and COTSMod
+
+ADRIA core does not depend on COTSMod. The COTS adapter is a package extension in the
+COTSMod repository (`COTSModADRIAExt`), which has ADRIA and ADRIAinterfaces as weak
+dependencies, so a registry release of COTSMod needs registered releases of both. Release
+in this order: ADRIAinterfaces, ADRIA, then COTSMod. After each ADRIA release that changes
+the submodel interface, update COTSMod's `ADRIA` and `ADRIAinterfaces` compat entries.
