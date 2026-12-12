@@ -34,7 +34,6 @@ using
     Distances,
     Distributions,
     CoralBlox,
-    COTSMod,
     LinearAlgebra,
     OrderedCollections,
     Setfield,
@@ -62,11 +61,9 @@ include("ecosystem/corals/Corals.jl")
 include("ecosystem/corals/GrowthAcceleration.jl")
 include("ecosystem/corals/growth_limits.jl")
 include("ecosystem/cyclones.jl")
-include("ecosystem/cots/cots_factors.jl")
 include("ecosystem/connectivity.jl")
 
 include("Domain.jl")
-include("ecosystem/cots/COTS.jl")
 include("io/datacubes.jl")
 include("io/inputs.jl")  # Need to define input types before MCDA to make types available
 include("io/initial_coral_cover.jl")
@@ -121,6 +118,8 @@ export
     loc_area, site_k_area, loc_k_area, loc_coral_cover, loc_recruits_cover,
     Domain, ADRIADomain, attach!,
     metrics, select, timesteps, env_stats, viz
+
+public location_connectivity
 
 using .analysis: AnnotatedOutcomes, attach_scenario_metadata
 export AnnotatedOutcomes, attach_scenario_metadata

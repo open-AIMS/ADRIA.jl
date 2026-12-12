@@ -271,8 +271,8 @@ component either. Parameter names must not already be factors of the domain, be 
 `mb_rate_scale`, `linear_extension_scale`, `iv_CAq_N`). Throws an
 `ArgumentError` for these and for an override naming a parameter the model does not
 declare or otherwise invalid, and a `DomainError` for an override outside the declared
-bounds. Errors of the model's own `load_inputs` (for `CotsSubmodel`, a malformed data
-package input) pass through unchanged.
+bounds. Errors of the model's own `load_inputs` (for example a malformed data package
+input) pass through unchanged.
 
 Attached parameters never enter the per-scenario random seed (see `set_random_seed`), and a
 scenario table without the columns of an attached model is refused by `run_scenarios`.
@@ -642,22 +642,35 @@ _pkg_tree_hash(name::AbstractString)::Union{String,Nothing} =
     _manifest_field(name, "git-tree-sha1")
 
 """
+    _package_module(mod::Module)::Module
+
+The package that `mod` belongs to: the parent package if `mod` is a package extension,
+otherwise the root module of `mod`.
+"""
+function _package_module(mod::Module)::Module
+    root = Base.moduleroot(mod)
+    for pkg in Base.loaded_modules_array()
+        pkg !== root && Base.get_extension(pkg, nameof(root)) === root && return pkg
+    end
+    return root
+end
+
+"""
     _model_provenance(model::Submodel)::Dict{String,Any}
 
 Provenance of one attached submodel: its name, its type as `<module>.<TypeName>` (without
 type parameters, so it does not depend on what the session imported), the module that
-defines the type and that module's package version (`nothing` when the module is not a
-package, e.g. `Main`; note that `pkgversion` of a package *extension* module may also be
-`nothing`, so a model living in an extension reports no version). `revision` and
-`tree_hash` are the manifest `repo-rev` and `git-tree-sha1` of the package the module
-belongs to (that of its root module, so a submodule of a package resolves to the
-package), if any.
+defines the type and the version of the package it belongs to (`nothing` when the module is
+not a package, e.g. `Main`). A model living in a package extension reports the package the
+extension belongs to (see `_package_module`). `revision` and `tree_hash` are the manifest
+`repo-rev` and `git-tree-sha1` of that package, if any.
 """
 function _model_provenance(model::Submodel)::Dict{String,Any}
     T = typeof(model)
     mod = parentmodule(T)
-    ver = pkgversion(mod)
-    pkg = string(nameof(Base.moduleroot(mod)))
+    pkg_mod = _package_module(mod)
+    ver = pkgversion(pkg_mod)
+    pkg = string(nameof(pkg_mod))
     return Dict{String,Any}(
         "name" => string(ADRIAinterfaces.submodel_name(model)),
         "type" => string(mod) * "." * string(nameof(T)),
