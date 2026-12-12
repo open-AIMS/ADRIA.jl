@@ -70,8 +70,8 @@ const CORE_LOG_NAMES = (
 """
 Result sets stored before logs were grouped by submodel hold the COTS logs as flat arrays
 of the log group, under their `LogSpec` names. Maps those array names to
-`(submodel, log name)`. Any other flat array
-that is not a core log is not recognised (such stores never held one).
+`(submodel, log name)`. Any other flat array that is not a core log is not recognised
+(such stores never held one).
 """
 const LEGACY_LOG_NAMES = (
     cots_pop_log=(:cots, :pop), cots_condition_log=(:cots, :condition)

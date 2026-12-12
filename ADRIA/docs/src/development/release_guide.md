@@ -106,7 +106,7 @@ Deploying a Release Candidate follows the same steps as "Public" releases, excep
 ## COTS and COTSMod
 
 ADRIA core does not depend on COTSMod. The COTS adapter is a package extension in the
-COTSMod repository (`COTSModADRIAExt`), which has ADRIA and ADRIAinterfaces as weak
-dependencies, so a registry release of COTSMod needs registered releases of both. Release
+COTSMod repository (`COTSModADRIAExt`), which has ADRIA, ADRIAinterfaces, CSV and
+DataFrames as weak dependencies, so a registry release of COTSMod needs registered releases of both. Release
 in this order: ADRIAinterfaces, ADRIA, then COTSMod. After each ADRIA release that changes
 the submodel interface, update COTSMod's `ADRIA` and `ADRIAinterfaces` compat entries.

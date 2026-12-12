@@ -96,7 +96,7 @@ each one is recorded in the scenario table and the result set.
 | mechanism parameters | `cots_senescence_age`, `cots_senescence_mortality`, `cots_allee_exponent`, `cots_juvenile_predation_capacity`, `cots_consumption_m2_per_adult_year`, `cots_condition_saturation`, `cots_condition_memory_years`, `cots_starvation_preferred_threshold`, `cots_starvation_memory_years` |
 
 Every factor name starts with `cots_`. The factors that are COTSMod parameters are mapped
-to COTSMod's own parameter names by `COTS_PARAM_MAP` (in the extension) (for example `cots_mortality_recruit`
+to COTSMod's own parameter names by `COTS_PARAM_MAP` in the extension (for example, `cots_mortality_recruit`
 is COTSMod's `m1`).
 
 Densities and the Allee threshold are COTS per hectare. The factor bounds are broad
