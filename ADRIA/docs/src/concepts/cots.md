@@ -5,13 +5,31 @@ location, which grazes coral each year. The population model lives in the
 [COTSMod.jl](https://github.com/open-AIMS/COTSMod.jl) package. ADRIA passes it the coral
 cover, takes back the coral it ate, and logs the COTS state.
 
-COTS is an ordinary submodel that you **attach** to a domain. A domain without it runs the
+COTS is an ordinary submodel, provided by COTSMod through an ADRIA extension, that you
+**attach** to a domain. A domain without it runs the
 coral-only model, and results are identical to versions of ADRIA without COTS.
 
 COTS runs through the same submodel hooks as any other submodel (`ADRIAinterfaces`): it
 validates its settings, prepares its connectivity, steps after the year's disturbances and
 declares its own logs. Its parameters are added to the domain's parameter table when it is
 attached.
+
+## Installing it
+
+COTSMod is not in the General registry yet, and ADRIA reaches it only through COTSMod's
+`COTSModADRIAExt` extension, which loads when COTSMod and ADRIA are both loaded. Add the
+packages to your environment (ADRIAinterfaces is not registered yet either, and Julia only
+follows its source URL from a dependency on 1.13 and later, so add it explicitly):
+
+```julia
+using Pkg
+Pkg.add("ADRIA")
+Pkg.add(url="https://github.com/open-AIMS/ADRIA.jl", subdir="ADRIAinterfaces")
+Pkg.add(url="https://github.com/open-AIMS/COTSMod.jl")
+```
+
+Then load both: `using ADRIA, COTSMod`. If COTSMod is loaded without ADRIA,
+`COTSMod.adria_model()` raises an `ArgumentError`.
 
 ## Attaching it
 
@@ -21,7 +39,7 @@ are columns of the scenario table, which must be sampled from the domain after a
 
 ```julia
 dom = ADRIA.load_domain("path/to/domain", "45")
-ADRIA.attach!(dom, ADRIA.CotsSubmodel())
+ADRIA.attach!(dom, COTSMod.adria_model())
 scens = ADRIA.sample(dom, 16)
 rs = ADRIA.run_scenarios(dom, scens, "45")
 ```
@@ -33,7 +51,7 @@ in the result set's provenance.
 
 ```julia
 ADRIA.attach!(
-    dom, ADRIA.CotsSubmodel();
+    dom, COTSMod.adria_model();
     overrides=Dict(:cots_juvenile_predation => 1.0, :cots_bh_a => [1.5, 1.0, 2.0])
 )
 ```
@@ -78,7 +96,7 @@ each one is recorded in the scenario table and the result set.
 | mechanism parameters | `cots_senescence_age`, `cots_senescence_mortality`, `cots_allee_exponent`, `cots_juvenile_predation_capacity`, `cots_consumption_m2_per_adult_year`, `cots_condition_saturation`, `cots_condition_memory_years`, `cots_starvation_preferred_threshold`, `cots_starvation_memory_years` |
 
 Every factor name starts with `cots_`. The factors that are COTSMod parameters are mapped
-to COTSMod's own parameter names by `COTS_PARAM_MAP` (for example `cots_mortality_recruit`
+to COTSMod's own parameter names by `COTS_PARAM_MAP` (in the extension) (for example `cots_mortality_recruit`
 is COTSMod's `m1`).
 
 Densities and the Allee threshold are COTS per hectare. The factor bounds are broad
@@ -113,8 +131,8 @@ empty. In a combined result set, scenarios from a source without COTS hold `NaN`
 The logs are stored in a Zarr subgroup of the `logs` group (`logs/cots/pop`,
 `logs/cots/condition`): every subgroup of `logs` is a submodel and its arrays are that
 submodel's logs. The names inside the group drop the model prefix; the mapping from the
-`LogSpec` names of `ADRIA.cots_log_specs` (`cots_pop_log`, `cots_condition_log`) is
-`ADRIA.COTS_LOG_NAMES`. Stores written before logs were grouped, which hold flat
+`LogSpec` names of the COTS logs (`cots_pop_log`, `cots_condition_log`) is
+`COTS_LOG_NAMES` in the extension. Stores written before logs were grouped, which hold flat
 `cots_pop_log` and `cots_condition_log` arrays, load as `rs.logs.cots.pop` and
 `rs.logs.cots.condition`.
 
@@ -127,7 +145,7 @@ when absent). They emit a deprecation warning (shown when Julia runs with
 ## Optional data-package inputs
 
 A data package can carry extra COTS inputs. All are optional; without them COTS runs as
-described above. Their layout and formats are in the `CotsInputs` docstring.
+described above. Their layout and formats are in the docstring of `CotsInputs` in the COTSMod extension.
 
 - `cots_connectivity/annual_forcing/`: reef-scale larval connectivity, one matrix per
   year, plus larval supply from outbreaks outside the domain. Needed by separated

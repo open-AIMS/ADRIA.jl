@@ -176,12 +176,11 @@ to temporary folders (see `with_temp_output_dir` in `test/output_sandbox.jl`); i
 ### Checking that results have not changed
 
 Julia 1.13 is the reference version; tests must also pass on 1.12. CI runs 1.12 only, so run
-`test/ecosystem/cots_regression.jl` on 1.13 locally to get the strict check. The fixed-seed
-COTS test and the checksum in `test/submodels.jl` hold expected values generated on 1.13. On
-1.13 the COTS test matches them to `rtol=1e-12`. On other versions, the cover and
-condition of runs with COTS attached are checked to a coarse tolerance and the COTS population only for finite,
-non-negative values; results without COTS match to `rtol=1e-12` on every version. Do not change
-the expected values without a deliberate, signed-off change in results.
+the strict checks locally on 1.13. The checksum in `test/submodels.jl` holds an expected value
+generated on 1.13, and the fixed-seed COTS tests (now in the COTSMod repository)
+hold values generated there. Results without COTS match to `rtol=1e-12`
+on every version. Do not change the expected values without a deliberate, signed-off change
+in results.
 
 For a refactor that must leave results identical, use the baseline regression harness
 described in `ADRIA/test/regression/README.md`. It builds a reference from a git revision
