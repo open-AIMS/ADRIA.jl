@@ -288,6 +288,34 @@ end
 
     rs_ids = TEST_RS.loc_ids
     NO_LOGS = Pair{Symbol,Vector{LogSpec}}[]
+
+    """
+    Logs shaped like the ones COTS wrote before logs were grouped by submodel (flat
+    `cots_pop_log` and `cots_condition_log`), declared here so the legacy layout is tested
+    without the COTS adapter.
+    """
+    function legacy_cots_log_specs(dom)::Vector{LogSpec}
+        tf = length(ADRIA.timesteps(dom))
+        n_locs = dom.coral_growth.n_locs
+        return [
+            LogSpec(
+                :cots_pop_log, [:timesteps, :age_class, :locations], [tf, 3, n_locs];
+                labels=Dict(:age_class => ["recruits", "juveniles", "adults"]),
+                units="COTS ha^-1"
+            ),
+            LogSpec(:cots_condition_log, [:timesteps, :locations], [tf, n_locs])
+        ]
+    end
+
+    """The same logs under the names they have in the `cots` group of a result set."""
+    function grouped_cots_log_specs(dom)::Vector{LogSpec}
+        return [
+            LogSpec(
+                last(ADRIA.LEGACY_LOG_NAMES[s.name]), s.dims, s.size;
+                labels=s.labels, units=s.units, description=s.description
+            ) for s in legacy_cots_log_specs(dom)
+        ]
+    end
     tf = length(ADRIA.timesteps(TEST_DOM))
     xspec = LogSpec(:x, [:timesteps], [tf]; units="u")
 
@@ -325,18 +353,12 @@ end
         @test propertynames(TEST_RS) == fieldnames(typeof(TEST_RS))
     end
 
-    @testset "COTS logs are declared as LogSpecs and grouped under `cots`" begin
-        specs = ADRIA.cots_log_specs(TEST_DOM)
+    @testset "the legacy flat log names map to the `cots` group" begin
+        specs = legacy_cots_log_specs(TEST_DOM)
         @test [s.name for s in specs] == [:cots_pop_log, :cots_condition_log]
-        tf = length(ADRIA.timesteps(TEST_DOM))
-        n_locs = TEST_DOM.coral_growth.n_locs
-        @test specs[1].size == [tf, 3, n_locs]
-        @test specs[2].size == [tf, n_locs]
-
-        # The mapping to the names in the result set (`rs.logs.cots.pop`)
-        @test ADRIA.COTS_LOG_GROUP == :cots
-        gspecs = ADRIA.cots_group_log_specs(TEST_DOM)
+        gspecs = grouped_cots_log_specs(TEST_DOM)
         @test [s.name for s in gspecs] == [:pop, :condition]
+        @test all(==(:cots), first.(values(ADRIA.LEGACY_LOG_NAMES)))
         for (g, s) in zip(gspecs, specs)
             @test (g.dims, g.size, g.labels, g.units, g.description) ==
                 (s.dims, s.size, s.labels, s.units, s.description)
@@ -424,7 +446,7 @@ end
     end
 
     @testset "stores of the old flat layout load as logs.cots.pop / .condition" begin
-        specs = ADRIA.cots_log_specs(TEST_DOM)
+        specs = legacy_cots_log_specs(TEST_DOM)
 
         """Flat arrays under the LogSpec names, as written before logs were grouped."""
         function write_flat(log_fn, n; specs=specs)
@@ -473,7 +495,7 @@ end
         log_fn = joinpath(dir, ADRIA.LOG_GRP)
         write_flat(log_fn, 1; specs=specs[1:1])
         ADRIA._setup_submodel_logs(
-            log_fn, [:cots => ADRIA.cots_group_log_specs(TEST_DOM)[1:1]], rs_ids, 1, 1
+            log_fn, [:cots => grouped_cots_log_specs(TEST_DOM)[1:1]], rs_ids, 1, 1
         )
         both = () -> ADRIA._load_submodel_logs(Zarr.zopen(log_fn))
         @test_throws ArgumentError both()
@@ -482,7 +504,7 @@ end
         # Merging an old store with a new-layout one keeps the log values, in the new layout
         new = store_with_logs() do log_fn, n
             logs = ADRIA._setup_submodel_logs(
-                log_fn, [:cots => ADRIA.cots_group_log_specs(TEST_DOM)], rs_ids, n, n
+                log_fn, [:cots => grouped_cots_log_specs(TEST_DOM)], rs_ids, n, n
             )
             logs.cots.pop[:, :, :, :] = fill(Float32(7), specs[1].size..., n)
         end
@@ -587,7 +609,7 @@ end
         @test base.total ==
             4 * tf * (nl * n_met + ng + nl * 2 + nl * n_iv + ng * nl * 2)
 
-        cots = [ADRIA.COTS_LOG_GROUP => ADRIA.cots_group_log_specs(TEST_DOM)]
+        cots = [(:cots) => grouped_cots_log_specs(TEST_DOM)]
         with = ADRIA._log_bytes_per_scen(TEST_DOM, cots)
         @test with.total == base.total + 4 * tf * (3 * nl + nl)
         @test base.largest >= 4 * tf * ng * nl  # includes optional logs when enabled
