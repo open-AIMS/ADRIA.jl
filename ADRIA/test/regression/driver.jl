@@ -93,8 +93,21 @@ const SEED = 20261116
 const SHRINK_FRAC = 0.1
 
 """Whether COTS is switched by a `cots_on` factor (checkouts before stage 3b-ii)."""
-const LEGACY_COTS = !isdefined(ADRIA, :CotsSubmodel) ||
-                    isdefined(ADRIA, :CotsParams)
+const LEGACY_COTS = isdefined(ADRIA, :CotsParams) ||
+                    !(isdefined(ADRIA, :CotsSubmodel) || !isnothing(Base.find_package("COTSMod")))
+
+"""
+    cots_model()
+
+The COTS submodel to attach: `ADRIA.CotsSubmodel()` where the adapter lives in ADRIA
+(stage 3b-ii), or `COTSMod.adria_model()` where it is COTSMod's extension (stage 3c; the
+environment then holds COTSMod).
+"""
+function cots_model()
+    isdefined(ADRIA, :CotsSubmodel) && return ADRIA.CotsSubmodel()
+    COTSMod = Base.require(Base.PkgId(Base.UUID("83d48a2b-3f7b-4d52-9f7e-4f2d9b0b8f91"), "COTSMod"))
+    return Base.invokelatest(COTSMod.adria_model)
+end
 
 """
     cots_domain(path, extra...; overrides)
@@ -104,7 +117,7 @@ unless the checkout has the `cots_on` factor, where COTS needs no attaching.
 """
 function cots_domain(path::String, extra...; overrides=Dict{Symbol,Any}())
     dom = ADRIA.load_domain(path, "45")
-    LEGACY_COTS || ADRIA.attach!(dom, ADRIA.CotsSubmodel(); overrides=overrides)
+    LEGACY_COTS || ADRIA.attach!(dom, cots_model(); overrides=overrides)
     for sm in extra
         ADRIA.attach!(dom, sm)
     end

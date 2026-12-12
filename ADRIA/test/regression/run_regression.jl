@@ -64,13 +64,16 @@ struct Config
     cache::String
     driver::String
     threads::Int
+    cotsmod::String
 end
 
 """
     load_config(env=ENV)::Config
 
-The settings of `ADRIA_REGRESSION_REF`, `ADRIA_REGRESSION_DRIVER` and
-`ADRIA_REGRESSION_THREADS`, with their defaults.
+The settings of `ADRIA_REGRESSION_REF`, `ADRIA_REGRESSION_DRIVER`,
+`ADRIA_REGRESSION_THREADS` and `ADRIA_REGRESSION_COTSMOD` (the path of a COTSMod checkout
+carrying the ADRIA extension, used for the candidate only; empty when COTS is in ADRIA),
+with their defaults.
 """
 function load_config(env=ENV)::Config
     cache = get(
@@ -80,7 +83,10 @@ function load_config(env=ENV)::Config
     threads = tryparse(Int, get(env, "ADRIA_REGRESSION_THREADS", "4"))
     (isnothing(threads) || threads < 1) &&
         die("ADRIA_REGRESSION_THREADS must be a positive integer")
-    return Config(abspath(cache), abspath(driver), threads)
+    cotsmod = get(env, "ADRIA_REGRESSION_COTSMOD", "")
+    return Config(
+        abspath(cache), abspath(driver), threads, isempty(cotsmod) ? "" : abspath(cotsmod)
+    )
 end
 
 """
@@ -234,18 +240,38 @@ function write_meta(cfg::Config, outdir, source)
 end
 
 """
-    run_driver(cfg, checkout, outdir, source, scratch)
+    ext_env(cfg, checkout, scratch)::String
+
+Build, under `scratch`, an environment holding the ADRIA of `checkout`, its ADRIAinterfaces
+and the COTSMod checkout `cfg.cotsmod` (all `develop`ed), for a candidate whose COTS adapter
+is COTSMod's extension. Throws `Crash` if it cannot be built.
+"""
+function ext_env(cfg::Config, checkout, scratch)::String
+    env = joinpath(scratch, "ext_env")
+    mkpath(env)
+    paths = [
+        joinpath(checkout, "ADRIAinterfaces"), joinpath(checkout, "ADRIA"), cfg.cotsmod
+    ]
+    code = "using Pkg; for p in ARGS; Pkg.develop(path=p); end; Pkg.precompile()"
+    proc = run(ignorestatus(`$(Base.julia_cmd()) --project=$env -e $code $paths`))
+    success(proc) || throw(Crash("could not build the COTSMod environment in $env"))
+    return env
+end
+
+"""
+    run_driver(cfg, checkout, outdir, source, scratch; ext=false)
 
 Run the driver on the ADRIA project of `checkout`, writing the results and META to
 `outdir`. Julia is started from an empty folder in `scratch`, so no config.toml or Outputs
 is picked up from (or written to) the current directory. Throws `Crash` if it fails.
 """
-function run_driver(cfg::Config, checkout, outdir, source, scratch)
-    env = joinpath(checkout, "ADRIA")
+function run_driver(cfg::Config, checkout, outdir, source, scratch; ext::Bool=false)
+    adria_dir = joinpath(checkout, "ADRIA")
+    env = ext ? ext_env(cfg, checkout, scratch) : adria_dir
     cwd = joinpath(scratch, "cwd")
     mkpath(cwd)
     cmd = Cmd(
-        `$(Base.julia_cmd()) --project=$env -t $(cfg.threads) $(cfg.driver) $env $outdir`;
+        `$(Base.julia_cmd()) --project=$env -t $(cfg.threads) $(cfg.driver) $adria_dir $outdir`;
         dir=cwd
     )
     proc = run(ignorestatus(cmd))
@@ -399,7 +425,7 @@ function cmd_compare(cfg::Config, args)::Int
     scratch = mktempdir(; prefix="adr-")
     try
         out = joinpath(scratch, "cand")
-        run_driver(cfg, cand, out, source, scratch)
+        run_driver(cfg, cand, out, source, scratch; ext=!isempty(cfg.cotsmod))
         return compare_dirs(ref, out, extra; env=joinpath(cand, "ADRIA"))
     finally
         remove_tree(scratch)

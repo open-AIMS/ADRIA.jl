@@ -45,7 +45,10 @@ compares two existing run folders without running the driver.
 
 Environment: `ADRIA_REGRESSION_REF` (cache, default `~/.cache/adria-regression`),
 `ADRIA_REGRESSION_DRIVER` (driver script, default `driver.jl`), `ADRIA_REGRESSION_THREADS`
-(default 4; use the same value for reference and candidate), `TMPDIR` (`TEMP` on Windows;
+(default 4; use the same value for reference and candidate),
+`ADRIA_REGRESSION_COTSMOD` (path of a COTSMod checkout with the ADRIA extension: the candidate
+is then run in an environment built from the checkout's ADRIA and ADRIAinterfaces plus that
+COTSMod, for checkouts where COTS is not part of ADRIA), `TMPDIR` (`TEMP` on Windows;
 scratch folders, keep it short on Windows because of the path length limit).
 
 Files: `run_regression.jl` (the CLI), `compare.jl` (the comparison, run in the checkout's
