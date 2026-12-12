@@ -8,7 +8,8 @@ const CAq_CRITERIA = (
     Criterion(:coral_cover; val=0.7),
     Criterion(:cluster_diversity; val=0.7),
     Criterion(:geographical_isolation; val=0.8),
-    Criterion(:geographical_spread; val=0.0)
+    Criterion(:geographical_spread; val=0.0),
+    Criterion(:gbrmpa_zone; val=0.0)
 )
 
 _define_criteria_weights!(@__MODULE__, :CAq, "Coral Aquaculture", CAq_CRITERIA)
@@ -23,7 +24,8 @@ const Fog_CRITERIA = (
     Criterion(:coral_cover; val=0.0, direction=maximum),
     Criterion(:cluster_diversity; val=0.5),
     Criterion(:geographical_isolation; val=0.5),
-    Criterion(:geographical_spread; val=0.0)
+    Criterion(:geographical_spread; val=0.0),
+    Criterion(:gbrmpa_zone; val=0.0)
 )
 
 _define_criteria_weights!(@__MODULE__, :Fog, "Fogging", Fog_CRITERIA)
@@ -38,7 +40,8 @@ const LvM_CRITERIA = (
     Criterion(:coral_cover; val=0.7),
     Criterion(:cluster_diversity; val=0.7),
     Criterion(:geographical_isolation; val=0.8),
-    Criterion(:geographical_spread; val=0.0)
+    Criterion(:geographical_spread; val=0.0),
+    Criterion(:gbrmpa_zone; val=0.0)
 )
 
 _define_criteria_weights!(@__MODULE__, :LvM, "Larval Methods", LvM_CRITERIA)

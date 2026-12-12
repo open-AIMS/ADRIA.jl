@@ -113,6 +113,16 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         bounds=_unit_bounds,
         name="Geographical Spread",
         description="Importance of geographically spreading the selected locations: locations are ranked by Farthest Point Sampling, so the highest ranked ones cover the domain evenly."
+    ),
+    :gbrmpa_zone => (
+        val=1.0,
+        ptype="continuous",
+        dist=Uniform,
+        dist_params=(0.0, 1.0),
+        direction=maximum,
+        bounds=_unit_bounds,
+        name="GBRMPA Zone",
+        description="Importance of the GBRMPA zone of a location, scored by zone (see `set_gbrmpa_zone_scores!`)."
     )
 )
 

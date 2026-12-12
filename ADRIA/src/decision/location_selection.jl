@@ -165,7 +165,7 @@ function rank_locations(
 
         dhw_projection = weighted_projection(
             dhw_scens, 1, plan_horizon, size(dhw_scens, 1);
-            cap=CRITERIA_INPUT_CAPS.heat_stress,
+            cap=dom.sim_constants.criteria_input_caps[:heat_stress],
             depth=loc_data.depth_med,
             eff_dhw_base=scen[factors = At("eff_dhw_base")].data[1],
             eff_dhw_mix=scen[factors = At("eff_dhw_mix")].data[1]
@@ -178,6 +178,7 @@ function rank_locations(
             CAq_decision_mat = decision_matrix(
                 dom.loc_ids[valid_CAq_locs],
                 CAq_pref.names;
+                value_caps=dom.sim_constants.criteria_value_caps,
                 depth=loc_data.depth_med[valid_CAq_locs],
                 in_connectivity=in_conn[valid_CAq_locs],
                 out_connectivity=out_conn[valid_CAq_locs],
@@ -208,6 +209,7 @@ function rank_locations(
             Fog_decision_mat = decision_matrix(
                 dom.loc_ids[valid_Fog_locs],
                 Fog_pref.names;
+                value_caps=dom.sim_constants.criteria_value_caps,
                 depth=loc_data.depth_med[valid_Fog_locs],
                 in_connectivity=in_conn[valid_Fog_locs],
                 out_connectivity=out_conn[valid_Fog_locs],

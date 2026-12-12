@@ -15,29 +15,6 @@
 # reaches only part of its bounds counts for less in SPOTIS than its weight says.
 
 """
-Caps on the values of the criteria in a decision matrix: criterion => cap. Values above the
-cap are treated as equal. The cap is also the upper bound of the criterion, so both change
-together.
-
-- `coral_cover` : a reference maximum above the cover the model reaches: in the
-counterfactual runs on the GBR domain the highest relative cover (of the habitable area) is
-0.757, from an initial maximum of 0.594, so 0.8 caps almost nothing. The historical LTMP
-manta-tow record is not used to set it because its cover is not in the units of the model.
-"""
-const CRITERIA_VALUE_CAPS = (coral_cover=0.8,)
-
-"""
-Caps on the inputs a criterion is computed from, applied before the computation:
-criterion => cap.
-
-- `heat_stress` : Depth-adjusted DHW (see `effective_dhw_at_depth`) above the cap are
-treated as equal before the projection (see [`weighted_projection`](@ref)), so one extreme
-value cannot stretch the scale of the criterion and the projection never exceeds the cap.
-The cap is the highest upper bound `heat_stress` can have, see `_heat_stress_bounds`.
-"""
-const CRITERIA_INPUT_CAPS = (heat_stress=30.0,)
-
-"""
 Fixed `(lo, hi)` bounds per criterion name, see [`criteria_bounds`](@ref), or `nothing`.
 """
 const OptionalBounds = Union{Nothing,AbstractDict{Symbol,<:Tuple{<:Real,<:Real}}}
@@ -64,7 +41,7 @@ _unit_bounds(dom, params::YAXArray)::Tuple{Float64,Float64} = (0.0, 1.0)
 
 Bounds of `heat_stress`, the projection of the depth-adjusted DHW (see
 `weighted_projection`): none to the highest depth-adjusted DHW of the scenarios, at most
-`CRITERIA_INPUT_CAPS.heat_stress`.
+`dom.sim_constants.criteria_input_caps[:heat_stress]`.
 
 `heat_stress` is not a DHW but a weighted root mean square of the effective DHW at the depth
 of the location (see `effective_dhw_at_depth`) over a window, capped before the projection.
@@ -87,7 +64,7 @@ set to, and the bounds of a run are built once per RCP. The DHW considered are t
 nothing to scale, so the bound is the cap.
 """
 function _heat_stress_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
-    cap = CRITERIA_INPUT_CAPS.heat_stress
+    cap = dom.sim_constants.criteria_input_caps[:heat_stress]
     dhw_ids = filter(>(0), unique(Int64.(_scenario_params(params, "dhw_scenario"))))
     eff_dhw_base = minimum(_scenario_params(params, "eff_dhw_base"))
     eff_dhw_mix = minimum(_scenario_params(params, "eff_dhw_mix"))
@@ -111,10 +88,10 @@ end
     _coral_cover_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
 
 Bounds of `coral_cover`: none to the highest value the criterion can take. The criterion is
-the cover itself, capped at `CRITERIA_VALUE_CAPS.coral_cover` in the decision matrix, so that is the bound.
+the cover itself, capped at `dom.sim_constants.criteria_value_caps[:coral_cover]` in the decision matrix, so that is the bound.
 """
 function _coral_cover_bounds(dom, params::YAXArray)::Tuple{Float64,Float64}
-    return (0.0, CRITERIA_VALUE_CAPS.coral_cover)
+    return (0.0, dom.sim_constants.criteria_value_caps[:coral_cover])
 end
 
 """

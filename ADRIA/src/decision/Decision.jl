@@ -6,14 +6,17 @@ using YAXArrays
 using ADRIA:
     component_params,
     DataCube,
+    DEFAULT_CRITERIA_VALUE_CAPS,
     Domain,
     EcoModel,
     effective_dhw_at_depth,
     farthest_point_ordering,
+    GBRMPA_ZONE_KEYS,
     n_locations,
     loc_area,
     loc_k_area,
     location_out_spread,
+    NO_ZONE_KEY,
     timesteps
 
 using ADRIA:
@@ -51,8 +54,6 @@ export
     identify_within_depth_bounds,
     mcda_methods,
     criteria_bounds,
-    CRITERIA_INPUT_CAPS,
-    CRITERIA_VALUE_CAPS,
     run_criteria_bounds,
     use_bounds,
     # Strategies

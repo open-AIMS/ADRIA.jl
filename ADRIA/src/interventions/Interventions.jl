@@ -344,6 +344,41 @@ function year_start_factors(dom::Domain)::DataFrame
     return ms[occursin.(Ref("year_start"), string.(ms.fieldname)), :]
 end
 
+"""
+    _gbrmpa_zone_scores(
+        domain::Domain, pref::decision.DecisionPreferences
+    )::Vector{Float64}
+
+Score of every location for the `gbrmpa_zone` criterion. Domains without a `GBRMPA_zones`
+column (e.g. cluster-scale domains) score all zero, so the criterion is ignored, with a
+warning (once) if it has a weight.
+
+# Arguments
+- `domain` : Domain with the zone of each location (`loc_data.GBRMPA_zones`) and the score of
+    each zone (`sim_constants.zone_scores`)
+- `pref` : Decision preferences of the intervention, to read the weight of `gbrmpa_zone`
+
+# Returns
+Score in [0, 1] of each location of `domain`.
+"""
+function _gbrmpa_zone_scores(
+    domain::Domain, pref::decision.DecisionPreferences
+)::Vector{Float64}
+    if !hasproperty(domain.loc_data, :GBRMPA_zones)
+        zone_weight = pref.weights[findfirst(==(:gbrmpa_zone), pref.names)]
+        if zone_weight > decision.ZERO_WEIGHT_TOL
+            @warn "Domain has no `GBRMPA_zones` column in `loc_data`, \
+                the `gbrmpa_zone` criterion is ignored" maxlog = 1
+        end
+
+        return zeros(length(domain.loc_ids))
+    end
+
+    return decision.gbrmpa_zone_scores(
+        domain.loc_data.GBRMPA_zones, domain.sim_constants.zone_scores
+    )
+end
+
 function setup_guided_intervention(
     domain::Domain,
     param_set::YAXArray,
@@ -379,14 +414,18 @@ function setup_guided_intervention(
         zeros(count(valid_locs_mask))
     end
 
+    zone_scores = _gbrmpa_zone_scores(domain, pref)
+
     decision_mat = decision_matrix(
         domain.loc_ids[valid_locs_mask],
         pref.names;
+        value_caps=domain.sim_constants.criteria_value_caps,
         depth=domain.loc_data.depth_med[valid_locs_mask],
         out_spread=location_out_spread(domain)[valid_locs_mask],
         cluster_diversity=diversity_scores[valid_locs_mask],
         geographical_isolation=isolation_scores[valid_locs_mask],
-        geographical_spread=spread_scores
+        geographical_spread=spread_scores,
+        gbrmpa_zone=zone_scores[valid_locs_mask]
     )
     strategy =
         is_intervention ?

@@ -142,6 +142,38 @@ ADRIA.decision.mcda_method_names()
 ADRIA.set_factor_bounds!(dom, :guided, (0.0, 1.0))  # unguided or guided only, no counterfactual
 ADRIA.set_factor_bounds!(dom, :mcda_method, ("COCOSO",))
 
+## Prefer Marine National Park zones, and give Habitat Protection zones a lower score
+ADRIA.set_gbrmpa_zone_scores!(
+    dom,
+    Dict(
+        :green_marine_national_park => 1.0,
+        :dark_blue_habitat_protection => 0.6,
+        :no_zone => 0.0
+    )
+)
+
+## Give the criterion a weight, here for coral aquaculture only
+ADRIA.fix_factor!(dom; iv_CAq_gbrmpa_zone=1.0)
+
+## Restore the default scores
+ADRIA.set_gbrmpa_zone_scores!(dom, ADRIA.DEFAULT_ZONE_SCORES)
+
+# The keys are made of the zone colour and the zone name:
+#
+# | `GBRMPA_zones` | Key |
+# |:---------------|:----|
+# | Habitat Protection Zone | `:dark_blue_habitat_protection` |
+# | General Use Zone | `:light_blue_general_use` |
+# | Marine National Park Zone | `:green_marine_national_park` |
+# | Preservation Zone | `:pink_preservation` |
+# | Conservation Park Zone | `:yellow_conservation_park` |
+# | Buffer Zone | `:olive_green_buffer` |
+# | Scientific Research Zone | `:orange_scientific_research` |
+# | Scientific Research Zone (closed to public access) | `:orange_scientific_research_closed` |
+# | No zone (`NA`, empty or missing) | `:no_zone` |
+#
+# Keys that are not in the table, and scores outside [0, 1], throw an `ArgumentError`.
+
 # ## Conditional factor dependencies
 #
 # Some factors are only meaningful under certain scenario regimes. For example,
