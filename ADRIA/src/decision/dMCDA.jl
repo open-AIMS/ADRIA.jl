@@ -171,7 +171,7 @@ deep or less or if `eff_dhw_base` or `eff_dhw_mix` is 0.
 - `tstep` : Current timestep
 - `plan_horizon` : Number of timesteps to look ahead
 - `timeframe` : Last timestep of the simulation, which cuts the window
-- `cap` : Values above `cap` are set to `cap` before the projection, e.g. `CRITERIA_INPUT_CAPS.heat_stress`
+- `cap` : Values above `cap` are set to `cap` before the projection, e.g. `SimConstants.criteria_input_caps[:heat_stress]`
     for DHW. No cap by default.
 - `depth` : Median depth (m) of each location, to convert DHW to the effective DHW at that
     depth before the cap. No conversion by default.

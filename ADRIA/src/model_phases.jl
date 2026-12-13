@@ -324,7 +324,8 @@ end
         tstep::Int64,
         depth_med::AbstractVector{<:Real},
         eff_dhw_base::Float64,
-        eff_dhw_mix::Float64
+        eff_dhw_mix::Float64,
+        heat_stress_cap::Float64
     )::Tuple{Vector{Float64},Vector{Float64}}
 
 Guided scenarios only. Update, in place, the projected DHW (with the shaded DHW of this
@@ -348,6 +349,7 @@ location cover used by the location selection.
 - `depth_med` : Median depth (m) of each location.
 - `eff_dhw_base`, `eff_dhw_mix` : Factors of the depth attenuation of the DHW (see
     `effective_dhw_at_depth`).
+- `heat_stress_cap` : Cap of the DHW before the projection, `SimConstants.criteria_input_caps[:heat_stress]`.
 
 # Returns
 The in and out connectivity strengths of the locations, for the decision matrices.
@@ -367,14 +369,15 @@ function _update_guided_state!(
     tstep::Int64,
     depth_med::AbstractVector{<:Real},
     eff_dhw_base::Float64,
-    eff_dhw_mix::Float64
+    eff_dhw_mix::Float64,
+    heat_stress_cap::Float64
 )::Tuple{Vector{Float64},Vector{Float64}}
     # Use modified projected DHW (may have been affected by shading)
     dhw_p .= dhw_scen
     dhw_p[tstep, :] .= dhw_t
     dhw_projection .= weighted_projection(
         dhw_p, tstep, plan_horizon, tf;
-        cap=decision.CRITERIA_INPUT_CAPS.heat_stress,
+        cap=heat_stress_cap,
         depth=depth_med, eff_dhw_base, eff_dhw_mix
     )
 

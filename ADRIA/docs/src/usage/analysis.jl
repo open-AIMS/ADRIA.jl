@@ -154,7 +154,7 @@ dhw_scens = dom.dhw_scens[:, :, Int64(scen["dhw_scenario"])]
 plan_horizon = Int64(scen["plan_horizon"])
 dhw_projection = ADRIA.decision.weighted_projection(
     dhw_scens, 1, plan_horizon, size(dhw_scens, 1);
-    cap=ADRIA.decision.CRITERIA_INPUT_CAPS.heat_stress,
+    cap=ADRIA.DEFAULT_CRITERIA_INPUT_CAPS[:heat_stress],
     depth=dom.loc_data.depth_med,
     eff_dhw_base=scen["eff_dhw_base"],
     eff_dhw_mix=scen["eff_dhw_mix"]

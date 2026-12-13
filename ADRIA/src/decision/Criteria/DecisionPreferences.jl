@@ -61,9 +61,15 @@ Construct a decision matrix.
 function decision_matrix(
     loc_names::Vector{T},
     criteria_names::Vector{T2},
-    criteria_vals::Matrix
+    criteria_vals::Matrix;
+    value_caps::AbstractDict{Symbol,<:Real}=DEFAULT_CRITERIA_VALUE_CAPS
 )::YAXArray where {T<:Union{String,Symbol},T2<:Union{String,Symbol}}
-    dm = DataCube(copy(criteria_vals); location=loc_names, criteria=criteria_names)
+    dm = DataCube(
+        copy(criteria_vals);
+        properties=Dict{Symbol,Any}(:value_caps => value_caps),
+        location=loc_names,
+        criteria=criteria_names
+    )
     cap_criteria!(dm)
 
     return dm
@@ -71,12 +77,14 @@ end
 function decision_matrix(
     loc_names::Vector{T},
     criteria_names::Vector{T2};
+    value_caps::AbstractDict{Symbol,<:Real}=DEFAULT_CRITERIA_VALUE_CAPS,
     kwargs...
 )::YAXArray where {T<:Union{String,Symbol},T2<:Union{String,Symbol}}
     mat = decision_matrix(
         loc_names,
         criteria_names,
-        zeros(length(loc_names), length(criteria_names))
+        zeros(length(loc_names), length(criteria_names));
+        value_caps=value_caps
     )
 
     if length(kwargs) > 0
@@ -89,15 +97,17 @@ end
 """
     cap_criteria!(dm::YAXArray)::Nothing
 
-Cap the criteria of a decision matrix that have a cap in `CRITERIA_VALUE_CAPS`. Every way of
-filling a decision matrix applies the same caps.
+Cap the criteria of a decision matrix that have a cap in the `value_caps` of the matrix, set
+when it is created (`SimConstants.criteria_value_caps`, by default
+`DEFAULT_CRITERIA_VALUE_CAPS`). Every way of filling a decision matrix applies the same caps.
 
 # Arguments
 - `dm` : Decision matrix
 """
 function cap_criteria!(dm::YAXArray)::Nothing
+    value_caps = get(dm.properties, :value_caps, DEFAULT_CRITERIA_VALUE_CAPS)
     for (j, criteria_name) in enumerate(dm.criteria.val)
-        cap = get(CRITERIA_VALUE_CAPS, Symbol(criteria_name), Inf)
+        cap = get(value_caps, Symbol(criteria_name), Inf)
         @views dm.data[:, j] .= min.(dm.data[:, j], cap)
     end
 
@@ -542,6 +552,57 @@ function geographical_spread(coords::Vector{Tuple{Float64,Float64}})::Vector{Flo
     end
 
     return spread_scores
+end
+
+"""
+Labels of `GBRMPA_zones` that mean a reef has no zone (besides `missing`).
+"""
+const NO_ZONE_LABELS = ("NA", "")
+
+"""
+    gbrmpa_zone_scores(
+        zones::AbstractVector, zone_scores::AbstractDict{Symbol,<:Real}
+    )::Vector{Float64}
+
+Score of each reef from its GBRMPA zone, for the `gbrmpa_zone` criterion.
+
+A reef without a zone (`missing`, `"NA"` or `""`) takes the score of `$(NO_ZONE_KEY)`. A
+zone that is not in `GBRMPA_ZONE_KEYS` scores 0, with a warning (once).
+
+# Arguments
+- `zones` : GBRMPA zone of each reef
+- `zone_scores` : Zone key => score in [0, 1], see `ADRIA.GBRMPA_ZONE_KEYS` and
+    `ADRIA.set_gbrmpa_zone_scores!`
+
+# Returns
+Scores in [0, 1].
+"""
+function gbrmpa_zone_scores(
+    zones::AbstractVector, zone_scores::AbstractDict{Symbol,<:Real}
+)::Vector{Float64}
+    unrecognised = Set{String}()
+    scores = Vector{Float64}(undef, length(zones))
+    for (i, zone) in enumerate(zones)
+        if ismissing(zone) || zone in NO_ZONE_LABELS
+            key = NO_ZONE_KEY
+        else
+            key = get(GBRMPA_ZONE_KEYS, string(zone), nothing)
+            if isnothing(key)
+                push!(unrecognised, string(zone))
+                scores[i] = 0.0
+                continue
+            end
+        end
+
+        scores[i] = get(zone_scores, key, 0.0)
+    end
+
+    if !isempty(unrecognised)
+        @warn "GBRMPA zones without a key in `ADRIA.GBRMPA_ZONE_KEYS` score 0: \
+            $(join(sort(collect(unrecognised)), ", "))" maxlog = 1
+    end
+
+    return scores
 end
 
 # """
