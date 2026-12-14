@@ -29,6 +29,12 @@ using Random
 using ADRIA
 using ADRIA: ADRIAinterfaces
 
+# Where COTS is COTSMod's extension (stage 3c) the environment holds COTSMod: load it here,
+# at top level, so the extension's methods are visible to everything that runs later
+if !isdefined(ADRIA, :CotsSubmodel) && !isnothing(Base.find_package("COTSMod"))
+    @eval using COTSMod
+end
+
 """
 Pinned copy of `ShrinkMock` from ADRIAinterfaces/test/MockSubmodels.jl (as of the hook
 plumbing, 331795c88): reduces all cover by `frac` at `AfterDisturbances`. Kept here, not
@@ -93,8 +99,29 @@ const SEED = 20261116
 const SHRINK_FRAC = 0.1
 
 """Whether COTS is switched by a `cots_on` factor (checkouts before stage 3b-ii)."""
-const LEGACY_COTS = !isdefined(ADRIA, :CotsSubmodel) ||
-                    isdefined(ADRIA, :CotsParams)
+const LEGACY_COTS = isdefined(ADRIA, :CotsParams)
+
+if !LEGACY_COTS && !isdefined(ADRIA, :CotsSubmodel) && !isdefined(Main, :COTSMod)
+    throw(
+        ArgumentError(
+            "This checkout has no COTS adapter in ADRIA, and COTSMod is not in the " *
+            "environment. Set ADRIA_REGRESSION_COTSMOD to a COTSMod checkout that provides " *
+            "the ADRIA extension."
+        )
+    )
+end
+
+"""
+    cots_model()
+
+The COTS submodel to attach: `ADRIA.CotsSubmodel()` where the adapter lives in ADRIA
+(stage 3b-ii), or `COTSMod.adria_model()` where it is COTSMod's extension (stage 3c; the
+environment then holds COTSMod).
+"""
+function cots_model()
+    isdefined(ADRIA, :CotsSubmodel) && return ADRIA.CotsSubmodel()
+    return COTSMod.adria_model()
+end
 
 """
     cots_domain(path, extra...; overrides)
@@ -104,7 +131,7 @@ unless the checkout has the `cots_on` factor, where COTS needs no attaching.
 """
 function cots_domain(path::String, extra...; overrides=Dict{Symbol,Any}())
     dom = ADRIA.load_domain(path, "45")
-    LEGACY_COTS || ADRIA.attach!(dom, ADRIA.CotsSubmodel(); overrides=overrides)
+    LEGACY_COTS || ADRIA.attach!(dom, cots_model(); overrides=overrides)
     for sm in extra
         ADRIA.attach!(dom, sm)
     end
