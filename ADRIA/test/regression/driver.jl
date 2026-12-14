@@ -102,10 +102,12 @@ const SHRINK_FRAC = 0.1
 const LEGACY_COTS = isdefined(ADRIA, :CotsParams)
 
 if !LEGACY_COTS && !isdefined(ADRIA, :CotsSubmodel) && !isdefined(Main, :COTSMod)
-    error(
-        "This checkout has no COTS adapter in ADRIA, and COTSMod is not in the " *
-        "environment. Set ADRIA_REGRESSION_COTSMOD to a COTSMod checkout that provides " *
-        "the ADRIA extension."
+    throw(
+        ArgumentError(
+            "This checkout has no COTS adapter in ADRIA, and COTSMod is not in the " *
+            "environment. Set ADRIA_REGRESSION_COTSMOD to a COTSMod checkout that provides " *
+            "the ADRIA extension."
+        )
     )
 end
 
