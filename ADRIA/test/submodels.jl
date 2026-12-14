@@ -539,6 +539,18 @@ end
         @test slots[1].bufs.mock_calls[tf] == 4 * (tf - 1)
     end
 
+    @testset "a scenario set without the submodel's factors is rejected" begin
+        # A scenario set sampled before the submodel was attached has no factor for its
+        # parameters; running must not fall back to the declared defaults
+        d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        srow = ADRIA.sample(d2, 4)[2, :]
+        ADRIA.attach!(d2, ParamMock())
+        ps = ADRIA.DataCube(Vector(srow); factors=names(srow))
+        @test_throws ArgumentError ADRIA._init_submodels(
+            d2, ps, collect(ps.factors.val), ADRIA._prepare_submodels(d2), Random.Xoshiro(1)
+        )
+    end
+
     @testset "attaching a submodel adds little allocation to a run" begin
         # Loose whole-run guard (the per-step check is the test above). Difference, not an
         # absolute value: a run allocates a lot regardless. ShrinkMock so that `step!` and
