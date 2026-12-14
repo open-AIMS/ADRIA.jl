@@ -455,15 +455,30 @@ function _submodel_seed_excluded(domain::Domain)::Vector{String}
     ]
 end
 
-# Scenario's values of the parameters a submodel declares (declared default if the scenario
-# has no such factor).
+"""
+    _submodel_params(model::Submodel, param_set::YAXArray, factor_names)::NamedTuple
+
+Scenario's values of the parameters a submodel declares. Every declared parameter is
+registered as a scenario factor by `attach!`, so a missing one means the `param_set` was not
+built for this domain, and an `ArgumentError` is thrown rather than silently using the
+declared default.
+"""
 function _submodel_params(model::Submodel, param_set::YAXArray, factor_names)::NamedTuple
     specs = ADRIAinterfaces.parameters(model)
     names = Tuple(s.name for s in specs)
-    vals = Tuple(
-        string(s.name) in factor_names ? Float64(param_set[At(string(s.name))]) :
-        s.default for s in specs
-    )
+
+    missing_names = [string(s.name) for s in specs if !(string(s.name) in factor_names)]
+    if !isempty(missing_names)
+        throw(
+            ArgumentError(
+                "Scenario has no factor for parameter(s) $(join(missing_names, ", ")) of " *
+                "submodel `$(ADRIAinterfaces.submodel_name(model))`; was the scenario " *
+                "set built before the submodel was attached?"
+            )
+        )
+    end
+
+    vals = Tuple(Float64(param_set[At(string(s.name))]) for s in specs)
     return NamedTuple{names}(vals)
 end
 
