@@ -501,7 +501,9 @@ end
         dhw[3, :, 1] .= [12.0, 20.0]
         dhw[2, :, 2] .= [18.0, 6.0]
         depth = [6.0, 15.0]
-        dom = (dhw_scens=dhw, loc_data=(depth_med=depth,))
+        dom = (
+            dhw_scens=dhw, loc_data=(depth_med=depth,), sim_constants=ADRIA.SimConstants()
+        )
         scens = [1.0 0.2 3.0; 2.0 0.5 10.0]
         params = ADRIA.DataCube(
             scens; scenarios=1:2, factors=["dhw_scenario", "eff_dhw_base", "eff_dhw_mix"]
