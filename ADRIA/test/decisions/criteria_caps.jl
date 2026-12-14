@@ -36,7 +36,10 @@ end
 
     @testset "Bounds follow the caps of the domain" begin
         dom = deepcopy(ADRIA_DOM_45)
-        params = ADRIA.DataCube(zeros(1, 1); factors=["dhw_scenario"], scenarios=[1])
+        params = ADRIA.DataCube(
+            zeros(3, 1); factors=["dhw_scenario", "eff_dhw_base", "eff_dhw_mix"],
+            scenarios=[1]
+        )
 
         @test ADRIA.decision._coral_cover_bounds(dom, params) == (0.0, 0.8)
 
