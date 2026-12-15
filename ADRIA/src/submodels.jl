@@ -274,7 +274,7 @@ declare or otherwise invalid, and a `DomainError` for an override outside the de
 bounds. Errors of the model's own `load_inputs` (for example a malformed data package
 input) pass through unchanged.
 
-Attached parameters never enter the per-scenario random seed (see `set_random_seed`), and a
+Attached parameters never enter the per-scenario random seed (see `scenario_seed`), and a
 scenario table without the columns of an attached model is refused by `run_scenarios`.
 """
 function attach!(
@@ -456,6 +456,19 @@ function _submodel_seed_excluded(domain::Domain)::Vector{String}
 end
 
 """
+    _seed_factors(domain::Domain)::Vector{String}
+
+Factors that enter the scenario seed: those of the environmental and ecological components
+(`SEED_FACTOR_COMPONENTS`), without `RCP` and the parameters of attached submodels. Intervention
+and decision factors are left out so that a counterfactual and its interventions share a seed.
+"""
+function _seed_factors(domain::Domain)::Vector{String}
+    spec = model_spec(domain)
+    names = String.(spec.fieldname[spec.component .∈ Ref(SEED_FACTOR_COMPONENTS)])
+    return setdiff(names, ["RCP"], _submodel_seed_excluded(domain))
+end
+
+"""
     _submodel_params(model::Submodel, param_set::YAXArray, factor_names)::NamedTuple
 
 Scenario's values of the parameters a submodel declares. Every declared parameter is
@@ -492,13 +505,13 @@ struct _SubmodelSlot{M<:Submodel,C,S,B<:NamedTuple}
 end
 
 """
-    _init_submodels(domain, param_set, factor_names, caches, rng)::Tuple
+    _init_submodels(domain, param_set, factor_names, caches, seed)::Tuple
 
 Per scenario: for each attached submodel, build its context, allocate its logs and call
 `init_state`. Returns a tuple of slots (empty when no submodel is attached).
 """
 function _init_submodels(
-    domain::Domain, param_set::YAXArray, factor_names, caches::Vector{Any}, rng
+    domain::Domain, param_set::YAXArray, factor_names, caches::Vector{Any}, seed::UInt64
 )::Tuple
     subs = attached_submodels(domain)
     slots = []
@@ -508,7 +521,9 @@ function _init_submodels(
         specs = ADRIAinterfaces.log_specs(a.model, ctx)
         _check_unique_log_names(ADRIAinterfaces.submodel_name(a.model), specs)
         bufs = ADRIAinterfaces.alloc_logs(specs)
-        state = ADRIAinterfaces.init_state(a.model, ctx, params, rng)
+        state = ADRIAinterfaces.init_state(
+            a.model, ctx, params, stream_rng(seed, STREAM_SUBMODEL, i)
+        )
         push!(slots, _SubmodelSlot(a.model, ctx, state, bufs))
     end
 
