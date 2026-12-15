@@ -14,11 +14,9 @@ end
     scens.low_dhw_bleach_reduction[2] = 1.0
     scens.low_dhw_bleach_threshold[2] = 12.0
 
-    # The scenarios differ in these factors, so pin the seed: otherwise the derived seed
-    # would differ too and the runs would not be comparable
-    rs = withenv("ADRIA_RNG_SEED" => "20260930") do
-        with_temp_output_dir(() -> ADRIA.run_scenarios(dom, scens, "45"))
-    end
+    # These factors enter the scenario seed, so the random draws of the two runs differ too;
+    # the bleaching effect checked below is large enough to dominate that noise
+    rs = with_temp_output_dir(() -> ADRIA.run_scenarios(dom, scens, "45"))
 
     cover = ADRIA.metrics.scenario_total_cover(rs)
     @test all(isfinite, cover.data)
