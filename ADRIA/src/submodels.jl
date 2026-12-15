@@ -459,8 +459,9 @@ end
     _seed_factors(domain::Domain)::Vector{String}
 
 Factors that enter the scenario seed: those of the environmental and ecological components
-(`SEED_FACTOR_COMPONENTS`), without `RCP` and the parameters of attached submodels. Intervention
-and decision factors are left out so that a counterfactual and its interventions share a seed.
+(`SEED_FACTOR_COMPONENTS`), without `RCP` and the parameters of attached submodels.
+Intervention and decision factors are left out so that a counterfactual and its
+interventions share a seed.
 """
 function _seed_factors(domain::Domain)::Vector{String}
     spec = model_spec(domain)

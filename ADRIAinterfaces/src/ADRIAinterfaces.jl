@@ -386,8 +386,8 @@ end
 
 Called once per scenario. Returns the mutable per-scenario state handed to
 [`step!`](@ref) and [`record!`](@ref). Return a concretely typed value. `params` holds the
-submodel's declared parameters by name. `rng` is a random stream dedicated to this submodel in
-this scenario, derived from the scenario seed. Default: `nothing`.
+submodel's declared parameters by name. `rng` is a random stream dedicated to this
+submodel in this scenario, derived from the scenario seed. Default: `nothing`.
 """
 init_state(::Submodel, ::SubmodelContext, ::NamedTuple, ::AbstractRNG) = nothing
 

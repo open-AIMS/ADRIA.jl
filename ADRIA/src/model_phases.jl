@@ -499,9 +499,9 @@ end
 
 Larval methods: for each target share, select the locations (guided, or unguided at
 random from the selection stream of the scenario seed) and add the settlers to
-`recruitment`, reducing the leftover space. `lvm` holds the strategy and scenario constants, `ivs` the state shared by the
-intervention phases (both built before the time loop). In and out connectivity are
-`nothing` unless the scenario is guided.
+`recruitment`, reducing the leftover space. `lvm` holds the strategy and scenario
+constants, `ivs` the state shared by the intervention phases (both built before the time
+loop). In and out connectivity are `nothing` unless the scenario is guided.
 """
 function _apply_larval_methods!(
     lvm, ivs, in_conn, out_conn, recruitment, prop_fecundity, C_cover_t, param_set,

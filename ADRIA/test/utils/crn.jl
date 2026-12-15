@@ -225,7 +225,8 @@ end
         # Everything outside the seed factors is an intervention or decision factor
         rest = spec[fields .∉ Ref(sf), :]
         @test all(
-            c -> c == "Intervention" || endswith(c, "CriteriaWeights") ||
+            c ->
+                c == "Intervention" || endswith(c, "CriteriaWeights") ||
                 c == "decision.DepthThresholds",
             rest.component
         )
