@@ -5,8 +5,6 @@
 
 using SpecialFunctions: erfcinv
 
-const RNG_SCHEME_VERSION = 2
-
 const STREAM_RECRUITMENT = UInt64(1)
 const STREAM_SELECTION = UInt64(2)
 const STREAM_SUBMODEL = UInt64(3)

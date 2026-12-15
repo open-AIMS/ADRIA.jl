@@ -150,7 +150,6 @@ function scenario_attributes(
         :columns => input_cols,
         :invoke_time => invoke_time,
         :ADRIA_VERSION => "v" * string(pkgversion(@__MODULE__)),
-        :RNG_SCHEME => RNG_SCHEME_VERSION,
         :loc_data_file => env_layer.loc_data_fn,
         :loc_id_col => env_layer.loc_id_col,
         :cluster_id_col => env_layer.cluster_id_col,
