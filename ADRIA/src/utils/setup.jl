@@ -119,7 +119,8 @@ Seed of the random draws of a scenario: a hash of the exact values of the factor
 `seed_factors` (see `_seed_factors`), so scenarios that agree on those factors (such as a
 counterfactual and an intervention scenario built on it) share all paired random draws.
 Factors not in `seed_factors` (RCP, intervention and decision factors, submodel parameters)
-do not affect it.
+do not affect it. Values are hashed in factor-name order, so the column order of the
+scenario table does not matter.
 
 If `ENV["ADRIA_RNG_SEED"]` is set to an integer (also via `rng_seed` in `config.toml`), it
 is mixed into the hash as a replicate index: different values give different seeds for
@@ -135,8 +136,9 @@ only for its annual larval-connectivity draws.
 """
 function scenario_seed(param_set::YAXArray, seed_factors::Vector{String})::UInt64
     names = collect(param_set.factors.val)
-    keep = in.(names, Ref(Set(seed_factors)))
+    keep = findall(in(Set(seed_factors)), names)
+    sort!(keep; by=i -> names[i])
     env_seed = get(ENV, "ADRIA_RNG_SEED", "false")
     replicate = env_seed == "false" ? nothing : parse(Int64, env_seed)
-    return factor_hash(Float64.(Vector(param_set.data)[keep]); replicate=replicate)
+    return factor_hash(Float64.(collect(param_set.data)[keep]); replicate=replicate)
 end

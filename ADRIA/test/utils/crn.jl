@@ -176,6 +176,12 @@ end
             nz[3] = -0.0
             @test ADRIA.scenario_seed(cube(z), shared) ==
                 ADRIA.scenario_seed(cube(nz), shared)
+
+            # The column order of the scenario table does not matter
+            perm = [3, 6, 1, 5, 2, 4]
+            permuted = ADRIA.DataCube(cf[perm]; factors=names[perm])
+            @test ADRIA.scenario_seed(permuted, shared) == s_cf
+            @test ADRIA.scenario_seed(permuted, reverse(shared)) == s_cf
         end
 
         @testset "ADRIA_RNG_SEED is mixed in as a replicate index" begin
@@ -233,11 +239,18 @@ end
         withenv("ADRIA_RNG_SEED" => nothing) do
             @test ADRIA.scenario_seed(cube(cf_row), sf) ==
                 ADRIA.scenario_seed(cube(iv_row), sf)
-            env_row = copy(cf_row)
-            i = findfirst(==("dhw_scenario"), fnames)
-            env_row[i] += 1.0
-            @test ADRIA.scenario_seed(cube(env_row), sf) !=
-                ADRIA.scenario_seed(cube(cf_row), sf)
+            # A change in any one seed component changes the seed
+            for f in (
+                "dhw_scenario", "heritability", "eff_dhw_base",
+                "low_dhw_bleach_reduction", "growth_acceleration_cb_group_1_height"
+            )
+                i = findfirst(==(f), fnames)
+                isnothing(i) && continue
+                eco_row = copy(cf_row)
+                eco_row[i] = nextfloat(eco_row[i] + 1.0)
+                @test ADRIA.scenario_seed(cube(eco_row), sf) !=
+                    ADRIA.scenario_seed(cube(cf_row), sf)
+            end
         end
     end
 
