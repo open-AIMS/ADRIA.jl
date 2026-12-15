@@ -1206,7 +1206,7 @@ function run_model(
 
         _apply_larval_methods!(
             lvm_state, intervention_state, in_conn, out_conn, recruitment, prop_fecundity,
-            param_set, tstep
+            C_cover_t, param_set, tstep
         )
 
         # Set next settlers DHW tolerance after reproducton and larval methods intervention
