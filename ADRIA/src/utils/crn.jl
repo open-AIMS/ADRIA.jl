@@ -38,15 +38,21 @@ Hash identifying one random draw. Injective in `(stream, t, g, r)` for a given `
     )
 end
 
-"""Map a hash to a uniform on the open interval (0, 1)."""
-@inline unit_open(h::UInt64)::Float64 = (h >> 11) * 0x1.0p-53 + 0x1.0p-54
+"""
+Map a hash to a uniform on the open interval (0, 1): the values lie in
+`[2^-53, 1 - 2^-53]`, all exactly representable, so 0 and 1 are never returned.
+"""
+@inline unit_open(h::UInt64)::Float64 = ((h >> 12) + 0.5) * 0x1.0p-52
 
 """
     poisson_inv(λ::Float64, u::Float64)::Float64
 
 Quantile of `Poisson(λ)` at `u ∈ (0, 1)`. Exact for `λ < 40` (bottom-up summation of the
-pmf); for larger `λ`, a Cornish-Fisher expansion with continuity correction.
-Non-decreasing in both `λ` and `u` (up to a possible step of one at `λ = 40`).
+pmf), except for `u` within about `1e-12` of 1, where Float64 rounding of the summed
+distribution function can shift the result by a few counts; for larger `λ`, a
+Cornish-Fisher expansion with continuity correction. Returns 0 for `λ <= 0`.
+Non-decreasing in `u`, and in `λ` except for steps of one at `λ = 40` and in that extreme
+upper tail.
 """
 @inline function poisson_inv(λ::Float64, u::Float64)::Float64
     λ <= 0.0 && return 0.0
@@ -54,9 +60,11 @@ Non-decreasing in both `λ` and `u` (up to a possible step of one at `λ = 40`).
         k = 0
         p = exp(-λ)
         F = p
-        while u > F && p > 0.0
+        while u > F
             k += 1
             p *= λ / k
+            # Near u = 1 the rounded sum can stop growing below u
+            F + p == F && break
             F += p
         end
         return Float64(k)
