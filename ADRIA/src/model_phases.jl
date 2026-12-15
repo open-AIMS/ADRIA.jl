@@ -490,7 +490,8 @@ end
 
 """
     _apply_larval_methods!(
-        lvm, ivs, in_conn, out_conn, recruitment, prop_fecundity, param_set, tstep
+        lvm, ivs, in_conn, out_conn, recruitment, prop_fecundity, C_cover_t, param_set,
+        tstep
     )
 
 Larval methods: for each target share, select the locations (guided, or unguided at
@@ -500,7 +501,8 @@ intervention phases (both built before the time loop). In and out connectivity a
 `nothing` unless the scenario is guided.
 """
 function _apply_larval_methods!(
-    lvm, ivs, in_conn, out_conn, recruitment, prop_fecundity, param_set, tstep::Int64
+    lvm, ivs, in_conn, out_conn, recruitment, prop_fecundity, C_cover_t, param_set,
+    tstep::Int64
 )
     (;
         # Strategy and location selection
@@ -570,6 +572,9 @@ function _apply_larval_methods!(
                         LvM_decision_mat[location = At(share_candidate_locs)];
                         heat_stress=dhw_projection[share_candidate_loc_idx],
                         coral_cover=current_loc_cover[share_candidate_loc_idx],
+                        juvenile_share=decision.juvenile_share(
+                            @view(C_cover_t[:, :, share_candidate_loc_idx])
+                        ),
                         in_connectivity=in_conn[share_candidate_loc_idx],
                         out_connectivity=out_conn[share_candidate_loc_idx]
                     )
@@ -729,6 +734,9 @@ function _apply_coral_aquaculture!(
                         CAq_decision_mat[location = At(share_candidate_locs)];
                         heat_stress=dhw_projection[share_candidate_loc_idx],
                         coral_cover=current_loc_cover[share_candidate_loc_idx],
+                        juvenile_share=decision.juvenile_share(
+                            @view(C_cover_t[:, :, share_candidate_loc_idx])
+                        ),
                         in_connectivity=in_conn[share_candidate_loc_idx],
                         out_connectivity=out_conn[share_candidate_loc_idx]
                     )
