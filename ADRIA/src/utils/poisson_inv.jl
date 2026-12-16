@@ -4,6 +4,7 @@
 
 using SpecialFunctions: erfcinv
 
+# Exact pmf summation below this λ (cost ~λ terms); Cornish-Fisher expansion from here on
 const POISSON_INV_SWITCH = 40.0
 
 """
@@ -13,19 +14,20 @@ Quantile of `Poisson(λ)` at `u ∈ (0, 1)`: the smallest `k` with `P(K ≤ k) �
 `poisson_inv(λ, u)` with `u` uniform on (0, 1) is Poisson distributed ("inversion method").
 Returns 0 for `λ <= 0`.
 
-- `λ < 40`: exact, by summing the pmf from `k = 0` upwards. For `u` within about `1e-12` of
-  1, Float64 rounding of the running sum can shift the result by a few counts.
-- `λ ≥ 40`: Cornish-Fisher expansion of the quantile function, rounded to the nearest
+- `λ < $(Int(POISSON_INV_SWITCH))`: exact, by summing the probability mass function (pmf) from `k = 0`
+  upwards. For `u` within about `1e-12` of 1, Float64 rounding of the running sum can shift
+  the result by a few counts.
+- `λ ≥ $(Int(POISSON_INV_SWITCH))`: Cornish-Fisher expansion of the quantile function, rounded to the nearest
   integer (continuity correction). With `z = Φ⁻¹(u)`, `s = √λ`, skewness `γ₁ = 1/s` and
   excess kurtosis `γ₂ = 1/λ` of the Poisson,
 
       x = λ + s·(z + γ₁(z²-1)/6 + γ₂(z³-3z)/24 - γ₁²(2z³-5z)/36)
 
-  The total-variation distance to the exact Poisson is about 5e-4 at `λ = 40`, 2e-4 at
-  100, and falls roughly as `1/λ`.
+  The total-variation distance to the exact Poisson is about 5e-4 at the switch, 2e-4 at
+  `λ = 100`, and falls roughly as `1/λ`.
 
-Non-decreasing in `u`, and in `λ` except for steps of one at `λ = 40` and in that extreme
-upper tail.
+Non-decreasing in `u`, and in `λ` except for steps of one at the switch (`λ = $(Int(POISSON_INV_SWITCH))`) and
+in that extreme upper tail.
 
 # References
 1. Devroye, L. (1986). Non-Uniform Random Variate Generation. Springer. Inversion by
