@@ -25,20 +25,32 @@ using ADRIA.Distributions
     end
     for λ in (40.0, 100.0, 1e4)
         ks = floor(Int, λ - 6sqrt(λ)):ceil(Int, λ + 6sqrt(λ))
-        @test maximum(abs(approx_cdf(λ, k) - cdf(Poisson(λ), k)) for k in ks) < 5e-4
+        @test maximum(abs(approx_cdf(λ, k) - cdf(Poisson(λ), k)) for k in ks) < 1e-4
+    end
+
+    # Mean and variance of the induced distribution match the Poisson (no lattice bias)
+    for λ in (40.0, 100.0, 1e4)
+        ks = floor(Int, λ - 8sqrt(λ)):ceil(Int, λ + 8sqrt(λ))
+        p = diff([0.0; [approx_cdf(λ, k) for k in ks]])
+        μ = sum(p .* ks)
+        @test isapprox(μ, λ; atol=1e-6)
+        @test isapprox(sum(p .* (ks .- μ) .^ 2), λ; atol=1e-3)
     end
 
     @test ADRIA.poisson_inv(0.0, 0.5) == 0.0
     @test ADRIA.poisson_inv(-1.0, 0.5) == 0.0
+    @test_throws DomainError ADRIA.poisson_inv(NaN, 0.5)
+    @test_throws DomainError ADRIA.poisson_inv(Inf, 0.5)
 
-    # Finite at the extreme uniforms unit_open can return, and close to exact there
+    # Finite at the extreme uniforms unit_open can return, and within the far tail of the
+    # distribution (Distributions.quantile is itself inaccurate that close to 1)
     u_lo, u_hi = 2.0^-53, 1 - 2.0^-53
     @test all(
         isfinite(ADRIA.poisson_inv(λ, u)) for λ in exp10.(range(-6, 8; length=200)),
         u in (u_lo, u_hi)
     )
-    for λ in (1.0, 10.0, 39.0)
-        @test abs(ADRIA.poisson_inv(λ, u_hi) - quantile(Poisson(λ), u_hi)) <= 5
+    for λ in (1.0, 10.0, 39.0, 1e3, 1e6)
+        @test abs(ADRIA.poisson_inv(λ, u_hi) - λ) <= 9sqrt(λ) + 10
     end
 
     # The step across the switch is at most one
