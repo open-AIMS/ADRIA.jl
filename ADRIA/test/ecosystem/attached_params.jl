@@ -29,11 +29,11 @@ using ADRIA
             vcat(base_vals, fill(7.5, length(excluded))); factors=vcat(base_names, excluded)
         )
         withenv("ADRIA_RNG_SEED" => nothing) do
-            seed_names = setdiff(base_names, ["RCP"])
-            @test ADRIA.scenario_seed(with_cots, seed_names) ==
-                ADRIA.scenario_seed(base, seed_names)
-            @test ADRIA.scenario_seed(with_cots, vcat(seed_names, excluded)) !=
-                ADRIA.scenario_seed(base, seed_names)
+            rnd_seed_names = setdiff(base_names, ["RCP"])
+            @test ADRIA.scenario_rnd_seed(with_cots, rnd_seed_names) ==
+                ADRIA.scenario_rnd_seed(base, rnd_seed_names)
+            @test ADRIA.scenario_rnd_seed(with_cots, vcat(rnd_seed_names, excluded)) !=
+                ADRIA.scenario_rnd_seed(base, rnd_seed_names)
         end
     end
 end

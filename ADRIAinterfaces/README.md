@@ -67,7 +67,7 @@ What `view` gives you:
 - `habitable_area(view)`: habitable area per location, absolute. Read-only.
 
 Do not mutate anything else, including `ctx`. `init_state` receives a random
-stream dedicated to the submodel, derived from the scenario seed.
+stream dedicated to the submodel, derived from the scenario rnd_seed.
 
 ### Order of submodels
 

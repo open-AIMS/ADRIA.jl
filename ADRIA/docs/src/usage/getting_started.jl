@@ -59,7 +59,7 @@
 # debug = false         # Disable multi-threading to allow error messages to be shown.
 # log_dhw_tols = false  # Log per-location coral DHW tolerance trajectories (increases disk usage).
 # log_cover = false     # Log raw results (coral cover) for all timesteps, locations, functional groups, size classes and scenarios.
-# rng_seed = false      # Set to an integer to select a replicate: it is mixed into every scenario's seed.
+# rng_seed = false      # Set to an integer to select a replicate: it is mixed into every scenario's rnd_seed.
 #
 # [results]
 # output_dir = "./Outputs"  # Change this to point to where you want to store results.

@@ -760,7 +760,7 @@ end
         ADRIA.attach!(d, ParamMock())
         seed_of(r, excl) = withenv("ADRIA_RNG_SEED" => "false") do
             ps = ADRIA.DataCube(Vector(r); factors=names(r))
-            return ADRIA.scenario_seed(ps, setdiff(names(r), ["RCP"], excl))
+            return ADRIA.scenario_rnd_seed(ps, setdiff(names(r), ["RCP"], excl))
         end
         pm = DataFrames.hcat(
             scens,
