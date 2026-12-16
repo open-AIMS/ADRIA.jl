@@ -19,14 +19,27 @@ Returns 0 for `λ <= 0` and throws a `DomainError` if `λ` is not finite.
   sum can shift the result by a few counts.
 - `λ ≥ $(Int(POISSON_INV_SWITCH))`: Cornish-Fisher expansion of the quantile function to order
   `λ^-1/2`, evaluated at the continuity-corrected point and rounded to the nearest
-  integer. With `z = Φ⁻¹(u)` and `s = √λ`,
+  integer. With
+
+  - `s = √λ`, the standard deviation of `Poisson(λ)` (its variance equals `λ`),
+  - `Φ`, the cumulative distribution function of the standard normal distribution (mean 0,
+    standard deviation 1), and `Φ⁻¹` its inverse (the normal quantile function, computed
+    with `erfcinv`),
+  - `z = Φ⁻¹(u)`, the number of standard deviations from the mean at which a normal
+    distribution has cumulative probability `u` (`u = 0.5` gives `z = 0`, `u = 0.975`
+    gives `z ≈ 1.96`),
+
+  the approximate quantile before rounding is
 
       x = λ + s·z + (z²-1)/6 - (z³+2z)/(72s)
 
-  where the skewness (`1/s`) and excess kurtosis (`1/λ`) terms of the Poisson,
-  `(z³-3z)/(24s) - (2z³-5z)/(36s)`, are combined with the lattice (Sheppard) term
-  `-z/(24s)`; without the latter the variance is `λ + 1/12`. The total-variation distance
-  to the exact Poisson is about 6e-5 at the switch and falls as `λ^(-3/2)`.
+  The first two terms are the normal approximation `λ + s·z`. The others correct for the
+  skewness (`1/s`) and excess kurtosis (`1/λ`) of the Poisson,
+  `(z²-1)/6 + (z³-3z)/(24s) - (2z³-5z)/(36s)`, and for the lattice (Sheppard) term
+  `-z/(24s)`; without the latter the variance is `λ + 1/12`. All these terms add up to the
+  cubic above. The polynomials in `z` are the probabilists' Hermite polynomials (`z²-1` is
+  `He₂`, `z³-3z` is `He₃`), written out as plain powers. The total-variation distance to the exact Poisson is about
+  6e-5 at the switch and falls as `λ^(-3/2)`.
 
 Non-decreasing in `u`, and in `λ` except for steps of one at the switch
 (`λ = $(Int(POISSON_INV_SWITCH))`) and in that extreme upper tail.
