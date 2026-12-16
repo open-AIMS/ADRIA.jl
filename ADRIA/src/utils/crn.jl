@@ -1,5 +1,5 @@
 # Counter-based random numbers for paired (cf/iv) scenario comparison.
-# Every draw is a pure function of (scenario rnd_seed, stream, indices), so scenarios that agree
+# Every draw is a pure function of (scenario rng_seed, stream, indices), so scenarios that agree
 # on the inputs of a draw agree on the draw, whatever else differs between them.
 # Any change to the constants or the key layout changes all results.
 
@@ -19,14 +19,14 @@ const SELECTION_CAQ = 3
 end
 
 """
-    entry_key(rnd_seed::UInt64, stream::UInt64, t, g, r)::UInt64
+    entry_key(rng_seed::UInt64, stream::UInt64, t, g, r)::UInt64
 
-Hash identifying one random draw. Injective in `(stream, t, g, r)` for a given `rnd_seed` while
+Hash identifying one random draw. Injective in `(stream, t, g, r)` for a given `rng_seed` while
 `stream < 2^4`, `t < 2^16`, `g < 2^12` and `r < 2^32`.
 """
-@inline function entry_key(rnd_seed::UInt64, stream::UInt64, t, g, r)::UInt64
+@inline function entry_key(rng_seed::UInt64, stream::UInt64, t, g, r)::UInt64
     return splitmix(
-        rnd_seed ⊻ splitmix(
+        rng_seed ⊻ splitmix(
             stream << 60 ⊻ UInt64(t) << 44 ⊻ UInt64(g) << 32 ⊻ UInt64(r)
         )
     )
@@ -39,14 +39,14 @@ Map a hash to a uniform on the open interval (0, 1): the values lie in
 @inline unit_open(h::UInt64)::Float64 = ((h >> 12) + 0.5) * 0x1.0p-52
 
 """
-    stream_rng(rnd_seed::UInt64, stream::UInt64, i, j=0, k=0)::Xoshiro
+    stream_rng(rng_seed::UInt64, stream::UInt64, i, j=0, k=0)::Xoshiro
 
 Generator for the sequence `(i, j, k)` of a stream, seeded from SplitMix words. Distinct
 `(stream, i, j, k)` give independent sequences, and a sequence does not depend on any other
 consumer. The indices have the ranges of `entry_key`.
 """
-function stream_rng(rnd_seed::UInt64, stream::UInt64, i, j=0, k=0)::Xoshiro
-    a = splitmix(entry_key(rnd_seed, stream, i, j, k))
+function stream_rng(rng_seed::UInt64, stream::UInt64, i, j=0, k=0)::Xoshiro
+    a = splitmix(entry_key(rng_seed, stream, i, j, k))
     b = splitmix(a)
     c = splitmix(b)
     return Xoshiro(a, b, c, splitmix(c))

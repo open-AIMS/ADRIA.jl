@@ -107,25 +107,25 @@ function is_test_env()::Bool
     return get(ENV, "ADRIA_TEST", "false") == "true"
 end
 
-const RND_SEED_FACTOR_COMPONENTS = [
+const RNG_SEED_FACTOR_COMPONENTS = [
     "EnvironmentalLayer", "Coral", "GrowthAcceleration", "DepthAttenuation",
     "LowDHWBleaching"
 ]
 
 """
-    scenario_rnd_seed(param_set::YAXArray, rnd_seed_factors::Vector{String})::UInt64
+    scenario_rng_seed(param_set::YAXArray, rng_seed_factors::Vector{String})::UInt64
 
-Random seed (`rnd_seed`) of the draws of a scenario: a hash of the exact values of the
-factors in `rnd_seed_factors` (see `_rnd_seed_factors`), so scenarios that agree on those
+Random seed (`rng_seed`) of the draws of a scenario: a hash of the exact values of the
+factors in `rng_seed_factors` (see `_rng_seed_factors`), so scenarios that agree on those
 factors (such as a counterfactual and an intervention scenario built on it) share all
-paired random draws. Factors not in `rnd_seed_factors` (RCP, intervention and decision
+paired random draws. Factors not in `rng_seed_factors` (RCP, intervention and decision
 factors, submodel parameters) do not affect it. Values are hashed in factor-name order, so
 the column order of the scenario table does not matter.
 
 If `ENV["ADRIA_RNG_SEED"]` is set to an integer (also via `rng_seed` in `config.toml`), it
-is mixed into the hash as a replicate index: different values give different `rnd_seed`s
+is mixed into the hash as a replicate index: different values give different `rng_seed`s
 for every scenario, but scenarios still differ from each other. Unset or `"false"` means
-no replicate. Before this scheme, a set value was used as the `rnd_seed` of every
+no replicate. Before this scheme, a set value was used as the `rng_seed` of every
 scenario.
 
 `cots_larval_conn_seed`, a parameter of the COTS submodel, seeds a separate generator used
@@ -133,13 +133,13 @@ only for its annual larval-connectivity draws.
 
 # Arguments
 - `param_set` : YAXArray of scenario parameter values for a single run.
-- `rnd_seed_factors` : names of the factors that enter the rnd_seed.
+- `rng_seed_factors` : names of the factors that enter the rng_seed.
 """
-function scenario_rnd_seed(param_set::YAXArray, rnd_seed_factors::Vector{String})::UInt64
+function scenario_rng_seed(param_set::YAXArray, rng_seed_factors::Vector{String})::UInt64
     names = collect(param_set.factors.val)
-    keep = findall(in(Set(rnd_seed_factors)), names)
+    keep = findall(in(Set(rng_seed_factors)), names)
     sort!(keep; by=i -> names[i])
-    env_rnd_seed = get(ENV, "ADRIA_RNG_SEED", "false")
-    replicate = env_rnd_seed == "false" ? nothing : parse(Int64, env_rnd_seed)
+    env_rng_seed = get(ENV, "ADRIA_RNG_SEED", "false")
+    replicate = env_rng_seed == "false" ? nothing : parse(Int64, env_rng_seed)
     return factor_hash(Float64.(collect(param_set.data)[keep]); replicate=replicate)
 end

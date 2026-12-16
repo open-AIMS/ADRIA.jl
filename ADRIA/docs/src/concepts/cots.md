@@ -110,9 +110,9 @@ points to `overrides`.
 
 ### Random seeds
 
-ADRIA derives each scenario's rnd_seed from a hash of its environmental and ecological factor
-values, so a counterfactual and its interventions share a rnd_seed. The parameters of attached
-submodels are left out of the hash, so attaching COTS does not change a scenario's rnd_seed.
+ADRIA derives each scenario's rng_seed from a hash of its environmental and ecological factor
+values, so a counterfactual and its interventions share a rng_seed. The parameters of attached
+submodels are left out of the hash, so attaching COTS does not change a scenario's rng_seed.
 `ADRIA_RNG_SEED`, when set, is mixed into the hash as a replicate index.
 `cots_larval_conn_seed` seeds its own generator for the annual-matrix draws.
 

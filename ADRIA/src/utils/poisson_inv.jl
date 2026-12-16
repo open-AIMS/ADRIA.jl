@@ -1,5 +1,5 @@
 # Inverse CDF (quantile function) of the Poisson distribution.
-# Pure numerics: no random number generation, hashing or rnd_seeds live here. Turning a
+# Pure numerics: no random number generation, hashing or RNG seeds live here. Turning a
 # uniform `u` into a count is this file; where `u` comes from is `crn.jl`.
 
 using SpecialFunctions: erfcinv

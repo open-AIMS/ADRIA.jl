@@ -14,7 +14,7 @@ end
     scens.low_dhw_bleach_reduction[2] = 1.0
     scens.low_dhw_bleach_threshold[2] = 12.0
 
-    # These factors enter the scenario rnd_seed, so the random draws of the two runs differ too;
+    # These factors enter the scenario rng_seed, so the random draws of the two runs differ too;
     # the bleaching effect checked below is large enough to dominate that noise
     rs = with_temp_output_dir(() -> ADRIA.run_scenarios(dom, scens, "45"))
 

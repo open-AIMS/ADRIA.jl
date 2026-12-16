@@ -113,7 +113,7 @@ end
     larval_pool = rand(n_groups, n_locs) .* 1e8
 
     recruits_per_m² = ADRIA.recruitment_rate(
-        larval_pool, avail_area; rnd_seed=UInt64(1), tstep=2
+        larval_pool, avail_area; rng_seed=UInt64(1), tstep=2
     )
     abs_recruits = recruits_per_m² .* (avail_area .* max_cover .* total_loc_area)'
 

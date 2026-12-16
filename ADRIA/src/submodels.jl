@@ -274,7 +274,7 @@ declare or otherwise invalid, and a `DomainError` for an override outside the de
 bounds. Errors of the model's own `load_inputs` (for example a malformed data package
 input) pass through unchanged.
 
-Attached parameters never enter the per-scenario random rnd_seed (see `scenario_rnd_seed`), and a
+Attached parameters never enter the per-scenario random rng_seed (see `scenario_rng_seed`), and a
 scenario table without the columns of an attached model is refused by `run_scenarios`.
 """
 function attach!(
@@ -445,8 +445,8 @@ end
 """
     _submodel_seed_excluded(domain::Domain)::Vector{String}
 
-Factors left out of the `rnd_seed`: all parameters of the attached submodels, so attaching
-a model never changes the `rnd_seed` of a scenario.
+Factors left out of the `rng_seed`: all parameters of the attached submodels, so attaching
+a model never changes the `rng_seed` of a scenario.
 """
 function _submodel_seed_excluded(domain::Domain)::Vector{String}
     return String[
@@ -456,17 +456,17 @@ function _submodel_seed_excluded(domain::Domain)::Vector{String}
 end
 
 """
-    _rnd_seed_factors(domain::Domain)::Vector{String}
+    _rng_seed_factors(domain::Domain)::Vector{String}
 
-Factors that enter the scenario rnd_seed: those of the environmental and ecological components
-(`RND_SEED_FACTOR_COMPONENTS`), without `RCP` and the parameters of attached submodels.
+Factors that enter the scenario rng_seed: those of the environmental and ecological components
+(`RNG_SEED_FACTOR_COMPONENTS`), without `RCP` and the parameters of attached submodels.
 Intervention and decision factors are left out so that a counterfactual and its
-interventions share a rnd_seed.
+interventions share a rng_seed.
 """
-function _rnd_seed_factors(domain::Domain)::Vector{String}
+function _rng_seed_factors(domain::Domain)::Vector{String}
     spec = model_spec(domain)
-    names = String.(spec.fieldname[spec.component .∈ Ref(RND_SEED_FACTOR_COMPONENTS)])
-    return setdiff(names, ["RCP"], _submodel_rnd_seed_excluded(domain))
+    names = String.(spec.fieldname[spec.component .∈ Ref(RNG_SEED_FACTOR_COMPONENTS)])
+    return setdiff(names, ["RCP"], _submodel_rng_seed_excluded(domain))
 end
 
 """
@@ -506,13 +506,13 @@ struct _SubmodelSlot{M<:Submodel,C,S,B<:NamedTuple}
 end
 
 """
-    _init_submodels(domain, param_set, factor_names, caches, rnd_seed)::Tuple
+    _init_submodels(domain, param_set, factor_names, caches, rng_seed)::Tuple
 
 Per scenario: for each attached submodel, build its context, allocate its logs and call
 `init_state`. Returns a tuple of slots (empty when no submodel is attached).
 """
 function _init_submodels(
-    domain::Domain, param_set::YAXArray, factor_names, caches::Vector{Any}, rnd_seed::UInt64
+    domain::Domain, param_set::YAXArray, factor_names, caches::Vector{Any}, rng_seed::UInt64
 )::Tuple
     subs = attached_submodels(domain)
     slots = []
@@ -523,7 +523,7 @@ function _init_submodels(
         _check_unique_log_names(ADRIAinterfaces.submodel_name(a.model), specs)
         bufs = ADRIAinterfaces.alloc_logs(specs)
         state = ADRIAinterfaces.init_state(
-            a.model, ctx, params, stream_rng(rnd_seed, STREAM_SUBMODEL, i)
+            a.model, ctx, params, stream_rng(rng_seed, STREAM_SUBMODEL, i)
         )
         push!(slots, _SubmodelSlot(a.model, ctx, state, bufs))
     end
