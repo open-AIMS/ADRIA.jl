@@ -1,9 +1,7 @@
 # Counter-based random numbers for paired (cf/iv) scenario comparison.
 # Every draw is a pure function of (scenario seed, stream, indices), so scenarios that agree
 # on the inputs of a draw agree on the draw, whatever else differs between them.
-# Any change to the constants, key layout or POISSON_INV_SWITCH changes all results.
-
-using SpecialFunctions: erfcinv
+# Any change to the constants or the key layout changes all results.
 
 const STREAM_RECRUITMENT = UInt64(1)
 const STREAM_SELECTION = UInt64(2)
@@ -12,8 +10,6 @@ const STREAM_SUBMODEL = UInt64(3)
 const SELECTION_FOG = 1
 const SELECTION_LVM = 2
 const SELECTION_CAQ = 3
-
-const POISSON_INV_SWITCH = 40.0
 
 @inline function splitmix(x::UInt64)::UInt64
     x += 0x9e3779b97f4a7c15
@@ -41,38 +37,6 @@ Map a hash to a uniform on the open interval (0, 1): the values lie in
 `[2^-53, 1 - 2^-53]`, all exactly representable, so 0 and 1 are never returned.
 """
 @inline unit_open(h::UInt64)::Float64 = ((h >> 12) + 0.5) * 0x1.0p-52
-
-"""
-    poisson_inv(λ::Float64, u::Float64)::Float64
-
-Quantile of `Poisson(λ)` at `u ∈ (0, 1)`. Exact for `λ < 40` (bottom-up summation of the
-pmf), except for `u` within about `1e-12` of 1, where Float64 rounding of the summed
-distribution function can shift the result by a few counts; for larger `λ`, a
-Cornish-Fisher expansion with continuity correction. Returns 0 for `λ <= 0`.
-Non-decreasing in `u`, and in `λ` except for steps of one at `λ = 40` and in that extreme
-upper tail.
-"""
-@inline function poisson_inv(λ::Float64, u::Float64)::Float64
-    λ <= 0.0 && return 0.0
-    if λ < POISSON_INV_SWITCH
-        k = 0
-        p = exp(-λ)
-        F = p
-        while u > F
-            k += 1
-            p *= λ / k
-            # Near u = 1 the rounded sum can stop growing below u
-            F + p == F && break
-            F += p
-        end
-        return Float64(k)
-    end
-
-    z = -sqrt(2.0) * erfcinv(2u)
-    s = sqrt(λ)
-    x = λ + s * z + (z^2 - 1) / 6 + (z^3 - 3z) / (24s) - (2z^3 - 5z) / (36s)
-    return max(0.0, floor(x + 0.5))
-end
 
 """
     stream_rng(seed::UInt64, stream::UInt64, i, j=0, k=0)::Xoshiro
