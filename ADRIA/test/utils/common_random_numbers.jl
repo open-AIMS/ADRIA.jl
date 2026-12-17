@@ -10,20 +10,25 @@ if !@isdefined(TEST_DOMAIN_PATH)
     const TEST_DOMAIN_PATH = joinpath(TEST_DATA_DIR, "Test_domain")
 end
 
-@testset "Counter-based random numbers" begin
-    @testset "entry keys are deterministic and injective" begin
+@testset "Common random numbers" begin
+    @testset "philox words are deterministic and distinct" begin
         rng_seed = UInt64(12345)
-        key(s, t, g, r) = ADRIA.entry_key(rng_seed, s, t, g, r)
-        @test key(ADRIA.STREAM_RECRUITMENT, 3, 2, 17) ==
-            key(ADRIA.STREAM_RECRUITMENT, 3, 2, 17)
-        @test key(ADRIA.STREAM_RECRUITMENT, 3, 2, 17) !=
-            ADRIA.entry_key(UInt64(12346), ADRIA.STREAM_RECRUITMENT, 3, 2, 17)
+        words(s, t, g, r) = ADRIA.philox_words(rng_seed, s, t, g, r)
+        @test words(ADRIA.STREAM_RECRUITMENT, 3, 2, 17) ==
+            words(ADRIA.STREAM_RECRUITMENT, 3, 2, 17)
+        @test words(ADRIA.STREAM_RECRUITMENT, 3, 2, 17) !=
+            ADRIA.philox_words(UInt64(12346), ADRIA.STREAM_RECRUITMENT, 3, 2, 17)
+
+        # Pinned output (Philox4x64-10, all-zero key and counter): changing it changes every result
+        @test ADRIA.philox_words(UInt64(0), UInt64(0), 0, 0, 0) == (
+            0x16554d9eca36314c, 0xdb20fe9d672d0fdc, 0xd7e772cee186176b, 0x7e68b68aec7ba23b
+        )
 
         keys = UInt64[]
         for s in (ADRIA.STREAM_RECRUITMENT, ADRIA.STREAM_SELECTION),
             t in 1:20, g in 1:5, r in 1:200
 
-            push!(keys, key(s, t, g, r))
+            push!(keys, first(words(s, t, g, r)))
         end
         @test length(unique(keys)) == length(keys)
 
@@ -49,7 +54,10 @@ end
         for λ in (3.0, 80.0)
             x = [
                 ADRIA.poisson_inv(
-                    λ, ADRIA.unit_open(ADRIA.entry_key(UInt64(1), UInt64(1), 1, 1, r))
+                    λ,
+                    ADRIA.unit_open(
+                        first(ADRIA.philox_words(UInt64(1), UInt64(1), 1, 1, r))
+                    )
                 ) for r in 1:100_000
             ]
             @test isapprox(mean(x), λ; rtol=0.02)

@@ -214,7 +214,8 @@ function recruitment_rate(
 
     @inbounds for r in axes(sd, 2), g in axes(sd, 1)
         sd[g, r] = poisson_inv(
-            sd[g, r], unit_open(entry_key(rng_seed, STREAM_RECRUITMENT, tstep, g, r))
+            sd[g, r],
+            unit_open(first(philox_words(rng_seed, STREAM_RECRUITMENT, tstep, g, r)))
         )
     end
 
