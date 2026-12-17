@@ -1541,7 +1541,7 @@ function run_model(
     else
         raw_cots_timeframe
     end
-    # Opt-in forced grazing: prescribed adult density (e.g. observed CPUE / q) grazes
+    # Opt-in forced grazing: prescribed adult density (e.g. observed manta COTS/tow / q) grazes
     # coral with the per-capita preferred-first response; COTS dynamics must be off.
     cots_forced_adults_csv = get(ENV, "COTS_FORCED_ADULTS_CSV", "")
     cots_forced_adults = if isempty(cots_forced_adults_csv)
