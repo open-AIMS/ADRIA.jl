@@ -773,7 +773,7 @@ end
         pm2.pm_tri .= 0.9
         pm2.pm_real .= 0.2
         pm2.pm_int .= 7.0
-        excl = ADRIA._submodel_seed_excluded(d)
+        excl = ADRIA._submodel_rng_seed_excluded(d)
         @test Set(excl) == Set(["pm_real", "pm_tri", "pm_int", "pm_cat"])
         base_seed = seed_of(row, String[])
         @test seed_of(pm[2, :], excl) == base_seed

@@ -443,12 +443,12 @@ function _prepare_submodels(domain::Domain)::Vector{Any}
 end
 
 """
-    _submodel_seed_excluded(domain::Domain)::Vector{String}
+    _submodel_rng_seed_excluded(domain::Domain)::Vector{String}
 
 Factors left out of the `rng_seed`: all parameters of the attached submodels, so attaching
 a model never changes the `rng_seed` of a scenario.
 """
-function _submodel_seed_excluded(domain::Domain)::Vector{String}
+function _submodel_rng_seed_excluded(domain::Domain)::Vector{String}
     return String[
         string(p.name) for a in attached_submodels(domain) for
         p in ADRIAinterfaces.parameters(a.model)
