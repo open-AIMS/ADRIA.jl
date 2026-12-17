@@ -202,16 +202,18 @@ function _adapt_and_log!(
 end
 
 """
-    _reproduce!(recruitment, C_cover_t, c_mean_t, rs, rng, apply_allee_effect)
+    _reproduce!(recruitment, C_cover_t, c_mean_t, rs, rng_seed, tstep, apply_allee_effect)
 
 Reproduction phase: snapshot the juvenile tolerance (before coral aquaculture changes it),
 compute fecundity scope and its proportions per location, the leftover space, and the
-settlers (`settler_cover`, the only RNG draws of this phase) as the new `recruitment`
-(relative to the location area). `leftover_space_m²` is reduced by the settlers.
-`rs` holds the per-scenario buffers and constants built before the time loop.
+settlers (`settler_cover`, the only random draws of this phase, keyed by `rng_seed` and
+`tstep`) as the new `recruitment` (relative to the location area). `leftover_space_m²` is
+reduced by the settlers. `rs` holds the per-scenario buffers and constants built before
+the time loop.
 """
 function _reproduce!(
-    recruitment, C_cover_t, c_mean_t, rs, rng, apply_allee_effect::Bool
+    recruitment, C_cover_t, c_mean_t, rs, rng_seed::UInt64, tstep::Int64,
+    apply_allee_effect::Bool
 )
     (;
         # Locations and areas
@@ -269,7 +271,8 @@ function _reproduce!(
             sim_params.max_larval_density,
             basal_area_per_settler,
             potential_settlers;
-            rng=rng
+            rng_seed=rng_seed,
+            tstep=tstep
         )[
             :, habitable_loc_idxs
         ] ./ habitable_areas[:, habitable_loc_idxs]
@@ -397,10 +400,10 @@ end
     _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep)
 
 Fogging: select the fogging locations of this step (guided by the decision matrix, or
-unguided at random using the scenario RNG) and reduce `dhw_t` there. `fog` holds the
-fogging strategy and its scenario constants, `ivs` the state shared by the intervention
-phases (both built before the time loop). In and out connectivity are `nothing` unless
-the scenario is guided.
+unguided at random from the selection stream of the scenario rng_seed) and reduce `dhw_t`
+there. `fog` holds the fogging strategy and its scenario constants, `ivs` the state shared
+by the intervention phases (both built before the time loop). In and out connectivity are
+`nothing` unless the scenario is guided.
 """
 function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
     (;
@@ -411,8 +414,8 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
         fogging, last_Fog_deployment, Yfog
     ) = fog
     (;
-        # Domain, run mode and random numbers
-        domain, is_guided, MCDA_approach, MCDA_bounds, rng,
+        # Domain, run mode and scenario rng_seed
+        domain, is_guided, MCDA_approach, MCDA_bounds, rng_seed,
 
         # Projections and current state
         current_loc_cover, dhw_projection, leftover_space_m²,
@@ -466,7 +469,7 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
                     candidate_locs,
                     min_iv_locs,
                     vec(leftover_space_m²[candidate_loc_indices]);
-                    rng=rng
+                    rng=stream_rng(rng_seed, STREAM_SELECTION, tstep, SELECTION_FOG, 0)
                 )
             end
             if !isempty(selected_Fog_ranks)
@@ -495,10 +498,10 @@ end
     )
 
 Larval methods: for each target share, select the locations (guided, or unguided at
-random using the scenario RNG) and add the settlers to `recruitment`, reducing the leftover
-space. `lvm` holds the strategy and scenario constants, `ivs` the state shared by the
-intervention phases (both built before the time loop). In and out connectivity are
-`nothing` unless the scenario is guided.
+random from the selection stream of the scenario rng_seed) and add the settlers to
+`recruitment`, reducing the leftover space. `lvm` holds the strategy and scenario
+constants, `ivs` the state shared by the intervention phases (both built before the time
+loop). In and out connectivity are `nothing` unless the scenario is guided.
 """
 function _apply_larval_methods!(
     lvm, ivs, in_conn, out_conn, recruitment, prop_fecundity, C_cover_t, param_set,
@@ -515,8 +518,8 @@ function _apply_larval_methods!(
         colony_areas, _CAq_size_groups, vec_abs_k
     ) = lvm
     (;
-        # Domain, run mode and random numbers
-        domain, is_guided, MCDA_approach, MCDA_bounds, rng,
+        # Domain, run mode and scenario rng_seed
+        domain, is_guided, MCDA_approach, MCDA_bounds, rng_seed,
 
         # Projections and current state
         current_loc_cover, dhw_projection, leftover_space_m²,
@@ -545,7 +548,7 @@ function _apply_larval_methods!(
             candidate_locs = filter_candidate_locations(LvM_strategy, tstep, state)
 
             # LvM_share is a @NamedTuple{weight::Float64, target_locs::Vector{String}}
-            for LvM_share in domain.LvM_target_locations
+            for (share_idx, LvM_share) in enumerate(domain.LvM_target_locations)
                 share_candidate_locs = intersect(
                     candidate_locs, LvM_share.target_locs
                 )
@@ -593,7 +596,9 @@ function _apply_larval_methods!(
                         LvM_min_iv_locs,
                         vec(leftover_space_m²[share_candidate_loc_idx]),
                         depth_criteria[share_candidate_loc_idx];
-                        rng=rng
+                        rng=stream_rng(
+                            rng_seed, STREAM_SELECTION, tstep, SELECTION_LVM, share_idx
+                        )
                     )
                 end
                 if !isempty(selected_LvM_ranks)
@@ -653,8 +658,9 @@ end
     )
 
 Coral aquaculture: for each target share, select the locations (guided, or unguided at
-random using the scenario RNG), add the deployed corals to `recruitment`, reduce the
-leftover space (after larval methods) and mix the deployed tolerance into `c_mean_t`.
+random from the selection stream of the scenario rng_seed), add the deployed corals to
+`recruitment`, reduce the leftover space (after larval methods) and mix the deployed
+tolerance into `c_mean_t`.
 `caq` holds the strategy and scenario constants, `ivs` the state shared by the
 intervention phases (both built before the time loop). In and out connectivity are
 `nothing` unless the scenario is guided.
@@ -676,8 +682,8 @@ function _apply_coral_aquaculture!(
         c_mean_reference, c_std, a_adapt, c_mean_tol_ceil
     ) = caq
     (;
-        # Domain, run mode and random numbers
-        domain, is_guided, MCDA_approach, MCDA_bounds, rng,
+        # Domain, run mode and scenario rng_seed
+        domain, is_guided, MCDA_approach, MCDA_bounds, rng_seed,
 
         # Projections and current state
         current_loc_cover, dhw_projection, leftover_space_m²,
@@ -707,7 +713,7 @@ function _apply_coral_aquaculture!(
             candidate_locs = filter_candidate_locations(CAq_strategy, tstep, state)
 
             # CAq_share is a @NamedTuple{weight::Float64, target_locs::Vector{String}}
-            for CAq_share in domain.CAq_target_locations
+            for (share_idx, CAq_share) in enumerate(domain.CAq_target_locations)
                 share_candidate_locs = intersect(
                     candidate_locs, CAq_share.target_locs
                 )
@@ -756,7 +762,9 @@ function _apply_coral_aquaculture!(
                         min_iv_locs,
                         vec(leftover_space_m²[share_candidate_loc_idx]),
                         depth_criteria[share_candidate_loc_idx];
-                        rng=rng
+                        rng=stream_rng(
+                            rng_seed, STREAM_SELECTION, tstep, SELECTION_CAQ, share_idx
+                        )
                     )
                 end
                 if !isempty(selected_CAq_ranks)

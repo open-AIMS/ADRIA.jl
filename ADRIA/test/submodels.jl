@@ -518,7 +518,7 @@ end
         ps = ADRIA.DataCube(Vector(srow); factors=names(srow))
         caches = ADRIA._prepare_submodels(d2)
         slots = ADRIA._init_submodels(
-            d2, ps, collect(ps.factors.val), caches, Random.Xoshiro(1)
+            d2, ps, collect(ps.factors.val), caches, UInt64(1)
         )
         @test length(slots) == 1 && isconcretetype(typeof(slots))
 
@@ -547,7 +547,7 @@ end
         ADRIA.attach!(d2, ParamMock())
         ps = ADRIA.DataCube(Vector(srow); factors=names(srow))
         @test_throws ArgumentError ADRIA._init_submodels(
-            d2, ps, collect(ps.factors.val), ADRIA._prepare_submodels(d2), Random.Xoshiro(1)
+            d2, ps, collect(ps.factors.val), ADRIA._prepare_submodels(d2), UInt64(1)
         )
     end
 
@@ -760,7 +760,7 @@ end
         ADRIA.attach!(d, ParamMock())
         seed_of(r, excl) = withenv("ADRIA_RNG_SEED" => "false") do
             ps = ADRIA.DataCube(Vector(r); factors=names(r))
-            return rand(ADRIA.set_random_seed(ps; excluded=excl))
+            return ADRIA.scenario_rng_seed(ps, setdiff(names(r), ["RCP"], excl))
         end
         pm = DataFrames.hcat(
             scens,
@@ -773,7 +773,7 @@ end
         pm2.pm_tri .= 0.9
         pm2.pm_real .= 0.2
         pm2.pm_int .= 7.0
-        excl = ADRIA._submodel_seed_excluded(d)
+        excl = ADRIA._submodel_rng_seed_excluded(d)
         @test Set(excl) == Set(["pm_real", "pm_tri", "pm_int", "pm_cat"])
         base_seed = seed_of(row, String[])
         @test seed_of(pm[2, :], excl) == base_seed

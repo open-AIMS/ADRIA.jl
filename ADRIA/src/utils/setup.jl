@@ -107,37 +107,39 @@ function is_test_env()::Bool
     return get(ENV, "ADRIA_TEST", "false") == "true"
 end
 
+const RNG_SEED_FACTOR_COMPONENTS = [
+    "EnvironmentalLayer", "Coral", "GrowthAcceleration", "DepthAttenuation",
+    "LowDHWBleaching"
+]
+
 """
-    set_random_seed(param_set; excluded=String[])::AbstractRNG
+    scenario_rng_seed(param_set::YAXArray, rng_seed_factors::Vector{String})::UInt64
 
-Set the RNG seed from `ENV["ADRIA_RNG_SEED"]`. If unset or `"false"`, derives the seed
-from the sum of all non-RCP parameters in `param_set`, excluding `excluded` (the
-parameters of attached submodels) so that attaching a submodel does not change the seeds of
-scenarios.
+Random seed (`rng_seed`) of the draws of a scenario: a hash of the exact values of the
+factors in `rng_seed_factors` (see `_rng_seed_factors`), so scenarios that agree on those
+factors (such as a counterfactual and an intervention scenario built on it) share all
+paired random draws. Factors not in `rng_seed_factors` (RCP, intervention and decision
+factors, submodel parameters) do not affect it. Values are hashed in factor-name order, so
+the column order of the scenario table does not matter.
 
-The derived seed is `floor(Int64, sum(...))`, so scenarios whose parameter sums differ by
-less than one share a seed. `ADRIA_RNG_SEED`, when set, applies to every scenario.
+If `ENV["ADRIA_RNG_SEED"]` is set to an integer (also via `rng_seed` in `config.toml`), it
+is mixed into the hash as a replicate index: different values give different `rng_seed`s
+for every scenario, but scenarios still differ from each other. Unset or `"false"` means
+no replicate. Before this scheme, a set value was used as the `rng_seed` of every
+scenario.
+
 `cots_larval_conn_seed`, a parameter of the COTS submodel, seeds a separate generator used
 only for its annual larval-connectivity draws.
 
 # Arguments
 - `param_set` : YAXArray of scenario parameter values for a single run.
-- `excluded` : factor names left out of the derived seed (the parameters of the attached
-    submodels).
+- `rng_seed_factors` : names of the factors that enter the rng_seed.
 """
-function set_random_seed(
-    param_set::YAXArray; excluded::Vector{String}=String[]
-)::AbstractRNG
-    rnd_seed_val::Int64 =
-        get(ENV, "ADRIA_RNG_SEED", "false") == "false" ?
-        floor(
-            Int64,
-            sum(
-                param_set[Where(
-                    x -> x != "RCP" && x ∉ excluded
-                )]
-            )
-        ) :
-        parse(Int64, ENV["ADRIA_RNG_SEED"])
-    return Xoshiro(rnd_seed_val)
+function scenario_rng_seed(param_set::YAXArray, rng_seed_factors::Vector{String})::UInt64
+    names = collect(param_set.factors.val)
+    keep = findall(in(Set(rng_seed_factors)), names)
+    sort!(keep; by=i -> names[i])
+    env_rng_seed = get(ENV, "ADRIA_RNG_SEED", "false")
+    replicate = env_rng_seed == "false" ? nothing : parse(Int64, env_rng_seed)
+    return factor_hash(Float64.(collect(param_set.data)[keep]); replicate=replicate)
 end

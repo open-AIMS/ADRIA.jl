@@ -189,7 +189,7 @@ function settler_density(α::T, β::T, L::T)::Float64 where {T<:Float64}
 end
 
 """
-    recruitment_rate(larval_pool::AbstractArray{T,2}, A::AbstractArray{T}; α=2.5, β=5000.0)
+    recruitment_rate(larval_pool::AbstractArray{T,2}, A::AbstractArray{T}; α=2.5, β=5000.0, rng_seed::UInt64, tstep::Int)
 
 Calculates coral recruitment for each species/group and location.
 
@@ -198,23 +198,32 @@ Calculates coral recruitment for each species/group and location.
 - `A` : Available space, i.e., the substratum that is suitable for coral recruitment, in m²
 - `α` : Maximum achievable density (settlers/m²) for a 100% free space
 - `β` : Stock of larvae required to produce 50% of the maximum settlement
+- `rng_seed` : scenario rng_seed
+- `tstep` : timestep; with `rng_seed`, the group and the location index, it identifies each draw
 
 # Returns
-λ, total coral recruitment for each coral taxa and location based on a Poisson distribution.
+λ, total coral recruitment for each coral taxa and location based on a Poisson distribution
+(drawn by inverse CDF from a uniform hashed from the entry, see `poisson_inv`).
 """
 function recruitment_rate(
     larval_pool::AbstractArray{T,2}, A::AbstractArray{T};
-    α::Union{T,Vector{T}}=2.5, β::Union{T,Vector{T}}=5000.0, rng=Random.GLOBAL_RNG
+    α::Union{T,Vector{T}}=2.5, β::Union{T,Vector{T}}=5000.0,
+    rng_seed::UInt64, tstep::Int
 )::Matrix{T} where {T<:Float64}
     sd = settler_density.(α, β, larval_pool) .* A'
 
-    @views sd[sd .> 0.0] .= rand.(rng, Poisson.(sd[sd .> 0.0]))
+    @inbounds for r in axes(sd, 2), g in axes(sd, 1)
+        sd[g, r] = poisson_inv(
+            sd[g, r],
+            unit_open(first(philox_words(rng_seed, STREAM_RECRUITMENT, tstep, g, r)))
+        )
+    end
 
     return sd
 end
 
 """
-    settler_cover(fec_scope::T, conn::SparseMatrixCSC{Float64,Int64}, leftover_space::V, α::V, β::V, basal_area_per_settler::V, potential_settlers::T)::T where {T<:Matrix{Float64},V<:Vector{Float64}}
+    settler_cover(fec_scope::T, conn::SparseMatrixCSC{Float64,Int64}, leftover_space::V, α::V, β::V, basal_area_per_settler::V, potential_settlers::T; rng_seed::UInt64, tstep::Int)::T where {T<:Matrix{Float64},V<:Vector{Float64}}
 
 Determine area settled by recruited larvae.
 
@@ -229,6 +238,8 @@ Note: Units for all areas are assumed to be in m².
 - `β` : larvae / m² required to produce 50% of maximum settlement
 - `basal_area_per_settler` : area taken up by a single settler
 - `potential_settlers` : matrix to (re)use as cache to avoid memory allocations
+- `rng_seed` : scenario rng_seed
+- `tstep` : timestep
 
 # Returns
 Area covered by recruited larvae (in m²)
@@ -241,7 +252,8 @@ function settler_cover(
     β::V,
     basal_area_per_settler::V,
     potential_settlers::T;
-    rng::AbstractRNG=Random.GLOBAL_RNG
+    rng_seed::UInt64,
+    tstep::Int
 )::T where {T<:AbstractMatrix{Float64},V<:Vector{Float64}}
 
     # Send larvae out into the world (reuse potential_settlers to reduce allocations)
@@ -258,7 +270,9 @@ function settler_cover(
     # Larvae have landed, work out how many are recruited
     # Determine area covered by recruited larvae (settler cover) per m^2
     # recruits per m^2 per site multiplied by area per settler
-    return recruitment_rate(potential_settlers, leftover_space; α=α, β=β, rng=rng) .*
+    return recruitment_rate(
+        potential_settlers, leftover_space; α=α, β=β, rng_seed=rng_seed, tstep=tstep
+    ) .*
            basal_area_per_settler
 end
 

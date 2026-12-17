@@ -66,8 +66,8 @@ What `view` gives you:
 - `dhw(view)`: degree heating weeks of this timestep, per location. Read-only.
 - `habitable_area(view)`: habitable area per location, absolute. Read-only.
 
-Do not mutate anything else, including `ctx`. Do not rely on `rng` draw positions in
-`init_state`: the stream is currently shared with the coral model.
+Do not mutate anything else, including `ctx`. `init_state` receives a random
+stream dedicated to the submodel, derived from the scenario rng_seed.
 
 ### Order of submodels
 
