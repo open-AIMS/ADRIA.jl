@@ -38,11 +38,17 @@ Returns 0 for `λ <= 0` and throws a `DomainError` if `λ` is not finite.
   `(z²-1)/6 + (z³-3z)/(24s) - (2z³-5z)/(36s)`, and for the lattice (Sheppard) term
   `-z/(24s)`; without the latter the variance is `λ + 1/12`. All these terms add up to the
   cubic above. The polynomials in `z` are the probabilists' Hermite polynomials (`z²-1` is
-  `He₂`, `z³-3z` is `He₃`), written out as plain powers. The total-variation distance to the exact Poisson is about
-  6e-5 at the switch and falls as `λ^(-3/2)`.
+  `He₂`, `z³-3z` is `He₃`), written out as plain powers. The total-variation distance to
+  the exact Poisson is about 6e-5 at the switch and falls as `λ^(-3/2)`.
 
 Non-decreasing in `u`, and in `λ` except for steps of one at the switch
 (`λ = $(Int(POISSON_INV_SWITCH))`) and in that extreme upper tail.
+
+# Arguments
+- `λ` : Mean (and variance) of the Poisson distribution, i.e. the expected number of
+    events (here, of recruits). Must be finite; values `<= 0` give 0.
+- `u` : Uniform number in the open interval (0, 1), e.g. from `unit_open`. It is not
+    checked: outside (0, 1) the result is not meaningful.
 
 # References
 1. Devroye, L. (1986). Non-Uniform Random Variate Generation. Springer. Inversion by
