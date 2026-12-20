@@ -6,12 +6,10 @@ reaches the thermal tolerance distributions used by `bleaching_mortality!`.
 arguments respectively.
 
 Both are free parameters — they are unconstrained by the Baird et al. (2018) depth-refuge
-data cited in `effective_dhw_at_depth` (see that docstring for why). Exposing them as model
-factors lets them be calibrated or swept as a scenario axis instead of being pinned to the
-defaults below.
+data cited in `effective_dhw_at_depth`. Exposing them as model factors lets them be
+calibrated or swept as a scenario axis instead of being pinned to the defaults below.
 
-Defaults are the calibrated values from `calib_20260811` (`C:/AIMS/calib_results/calib_20260811/params/calibrated_params.nc`),
-with bounds set to +/- 20% of each nominal value.
+Defaults are the calibrated values.
 """
 
 Base.@kwdef struct DepthAttenuation <: EcoModel
