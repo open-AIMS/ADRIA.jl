@@ -215,7 +215,8 @@ function recruitment_rate(
     @inbounds for r in axes(sd, 2), g in axes(sd, 1)
         λ = sd[g, r]
         u = unit_open(first(philox_words(rng_seed, STREAM_RECRUITMENT, tstep, g, r)))
-        sd[g, r] = λ > 0 ? Float64(quantile(Poisson(λ), u)) : 0.0
+        # inverse CDF at a keyed uniform, so cf/iv Poisson draws stay paired
+        sd[g, r] = Float64(quantile(Poisson(λ), u))
     end
 
     return sd
