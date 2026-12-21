@@ -137,7 +137,7 @@ end
             @test ADRIA.scenario_rng_seed(permuted, reverse(shared)) == s_cf
         end
 
-        @testset "ADRIA_RNG_SEED is mixed in as a replicate index" begin
+        @testset "ADRIA_RNG_SEED is mixed in as a base rng seed" begin
             s = withenv("ADRIA_RNG_SEED" => nothing) do
                 ADRIA.scenario_rng_seed(cube(cf), shared)
             end
@@ -153,7 +153,7 @@ end
             @test r1 == r1b
             @test r1 != s && r2 != s && r1 != r2
 
-            # Scenarios still differ from each other under a replicate index
+            # Scenarios still differ from each other under a base rng seed
             other = copy(cf)
             other[2] = 4.0
             withenv("ADRIA_RNG_SEED" => "1") do

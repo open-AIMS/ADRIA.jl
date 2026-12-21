@@ -123,9 +123,9 @@ factors, submodel parameters) do not affect it. Values are hashed in factor-name
 the column order of the scenario table does not matter.
 
 If `ENV["ADRIA_RNG_SEED"]` is set to an integer (also via `rng_seed` in `config.toml`), it
-is mixed into the hash as a replicate index: different values give different `rng_seed`s
+is mixed into the hash as a base rng seed: different values give different `rng_seed`s
 for every scenario, but scenarios still differ from each other. Unset or `"false"` means
-no replicate. Before this scheme, a set value was used as the `rng_seed` of every
+no base rng seed. Before this scheme, a set value was used as the `rng_seed` of every
 scenario.
 
 `cots_larval_conn_seed`, a parameter of the COTS submodel, seeds a separate generator used
@@ -140,6 +140,6 @@ function scenario_rng_seed(param_set::YAXArray, rng_seed_factors::Vector{String}
     keep = findall(in(Set(rng_seed_factors)), names)
     sort!(keep; by=i -> names[i])
     env_rng_seed = get(ENV, "ADRIA_RNG_SEED", "false")
-    replicate = env_rng_seed == "false" ? nothing : parse(Int64, env_rng_seed)
-    return factor_hash(Float64.(collect(param_set.data)[keep]); replicate=replicate)
+    base_seed = env_rng_seed == "false" ? nothing : parse(Int64, env_rng_seed)
+    return factor_hash(Float64.(collect(param_set.data)[keep]); base_seed=base_seed)
 end

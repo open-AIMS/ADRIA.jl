@@ -57,23 +57,23 @@ function stream_rng(rng_seed::UInt64, stream::UInt64, i, j=0, k=0)::Xoshiro
 end
 
 """
-    factor_hash(values::AbstractVector{<:Real}; replicate=nothing)::UInt64
+    factor_hash(values::AbstractVector{<:Real}; base_seed=nothing)::UInt64
 
 Order-dependent hash of the bit patterns of `values` (`-0.0` is treated as `0.0`), with an
-optional integer `replicate` index mixed in. Each value is absorbed by one Philox4x64-10 call
+optional integer `base_seed` mixed in. Each value is absorbed by one Philox4x64-10 call
 whose key is the running state and whose counter holds the value; the first two output words
 become the next state.
 """
-function factor_hash(values::AbstractVector{<:Real}; replicate=nothing)::UInt64
+function factor_hash(values::AbstractVector{<:Real}; base_seed=nothing)::UInt64
     state = (UInt64(length(values)), UInt64(0))
     for v in values
         bits = reinterpret(UInt64, Float64(v) + 0.0)    # + 0.0 maps -0.0 to 0.0
         state = philox(state, (bits, UInt64(0), UInt64(0), COUNTER_PAD), PHILOX_ROUNDS)[1:2]
     end
-    if !isnothing(replicate)
+    if !isnothing(base_seed)
         state = philox(
             state,
-            (reinterpret(UInt64, Int64(replicate)), UInt64(1), UInt64(0), COUNTER_PAD),
+            (reinterpret(UInt64, Int64(base_seed)), UInt64(1), UInt64(0), COUNTER_PAD),
             PHILOX_ROUNDS
         )[1:2]
     end
