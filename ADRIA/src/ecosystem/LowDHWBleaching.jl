@@ -6,9 +6,7 @@ Where a location's effective (depth-attenuated) DHW is below `low_dhw_bleach_thr
 the bleaching mortality fraction is multiplied by `1 - low_dhw_bleach_reduction`.
 
 The defaults (reduction 0, threshold 0 DHW) leave bleaching mortality unchanged, so the
-established model is reproduced unless the factors are set. Both defaults are zero so
-that adding the factors does not change the per-scenario seed that ADRIA derives from
-the sum of parameter values (`set_random_seed`).
+established model is reproduced unless the factors are set.
 
 Both factors are constant by default, so `sample()` does not vary them. Their full bounds
 are broad placeholders, not evidence-derived: the reduction is a fraction in [0, 1] and the

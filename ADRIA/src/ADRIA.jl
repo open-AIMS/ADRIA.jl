@@ -45,6 +45,7 @@ using
 
 include("utils/text_display.jl")  # need better name for this file
 include("utils/setup.jl")
+include("utils/common_random_numbers.jl")
 include("utils/scale.jl")
 include("factors/Factors.jl")
 include("factors/spec_rows.jl")

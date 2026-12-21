@@ -551,7 +551,7 @@ function run_model(
         submodel_caches = _prepare_submodels(domain)
     end
 
-    rng = set_random_seed(param_set; excluded=_submodel_seed_excluded(domain))
+    rng_seed = scenario_rng_seed(param_set, _rng_seed_factors(domain))
 
     # Extract environmental data
     dhw_idx::Int64 = Int64(param_set[At("dhw_scenario")])
@@ -1025,7 +1025,9 @@ function run_model(
 
     # Submodels of the run (ADRIAinterfaces): those attached to the domain, in attach
     # order; `()` when none is attached
-    submodel_slots = _init_submodels(domain, param_set, factor_names, submodel_caches, rng)
+    submodel_slots = _init_submodels(
+        domain, param_set, factor_names, submodel_caches, rng_seed
+    )
     has_submodels = !isempty(submodel_slots)
 
     # Per-cell cover before the submodel phase, to enforce decrease-only; empty (no
@@ -1082,7 +1084,7 @@ function run_model(
     # mutated in place by the phases
     intervention_state = (;
         # Domain, run mode and random numbers
-        domain, is_guided, MCDA_approach, MCDA_bounds, rng,
+        domain, is_guided, MCDA_approach, MCDA_bounds, rng_seed,
 
         # Projections and current state
         current_loc_cover, dhw_projection, leftover_space_m²,
@@ -1143,7 +1145,8 @@ function run_model(
         )
 
         _reproduce!(
-            recruitment, C_cover_t, c_mean_t, reproduction_state, rng, apply_allee_effect
+            recruitment, C_cover_t, c_mean_t, reproduction_state, rng_seed, tstep,
+            apply_allee_effect
         )
 
         # Determine intervention locations whose deployment is assumed to occur
