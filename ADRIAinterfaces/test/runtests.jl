@@ -105,6 +105,78 @@ end
         @test bufs.mock_calls[2] == 1 && bufs.mock_cover[2] == 2
     end
 
+    @testset "keyed random streams" begin
+        id(name::Symbol) = ADRIAinterfaces.submodel_stream_id(name)
+
+        # Golden values: a change here changes every submodel draw for a given seed, and they
+        # must be the same on every Julia version
+        @test id(:cots) == 0x62b934f33cffc628
+        @test ADRIAinterfaces.philox_words(UInt64(0), UInt64(0), 0, 0, 0) == (
+            0x16554d9eca36314c, 0xdb20fe9d672d0fdc, 0xd7e772cee186176b, 0x7e68b68aec7ba23b
+        )
+        s = SubmodelStreams(UInt64(42), :cots)
+        @test unit_uniform(s, 1, 2, 3) == 0.8848592661885831
+        @test unit_uniform(s, 0) == 0.24760024099071487
+        @test rand(stream_rng(s, 0), UInt64) == 0x0c08e9b4bac1b76b
+
+        @testset "stream ids depend on the name only" begin
+            @test id(:cots) == id(:cots)
+            @test length(unique(id.([:cots, :COTS, :other, :a, :b]))) == 5
+            @test id(:cots) != ADRIAinterfaces.STREAM_SUBMODEL
+            @test SubmodelStreams(UInt64(1), :cots).stream == id(:cots)
+        end
+
+        @testset "draws are keyed, not sequential" begin
+            # The same address always gives the same number, whatever was drawn before
+            u = unit_uniform(s, 4, 1, 9)
+            unit_uniform(s, 5, 1, 9)
+            rand(stream_rng(s, 4), 100)
+            @test unit_uniform(s, 4, 1, 9) == u
+
+            # Any index, the seed or the submodel changes the draw
+            others = [
+                unit_uniform(s, 5, 1, 9), unit_uniform(s, 4, 2, 9),
+                unit_uniform(s, 4, 1, 8),
+                unit_uniform(SubmodelStreams(UInt64(43), :cots), 4, 1, 9),
+                unit_uniform(SubmodelStreams(UInt64(42), :other), 4, 1, 9)
+            ]
+            @test all(!=(u), others)
+
+            @test all(0.0 < unit_uniform(s, t, l) < 1.0 for t in 1:50, l in 1:50)
+            @test rand(stream_rng(s, 3, 2), 5) == rand(stream_rng(s, 3, 2), 5)
+            @test rand(stream_rng(s, 3, 2), 5) != rand(stream_rng(s, 3, 3), 5)
+        end
+
+        @testset "with_seed re-keys the draws and keeps the submodel" begin
+            r = with_seed(s, UInt64(7))
+            @test r.rng_seed == UInt64(7) && r.stream == s.stream
+            @test unit_uniform(r, 5) == unit_uniform(SubmodelStreams(UInt64(7), :cots), 5)
+            @test unit_uniform(r, 5) != unit_uniform(s, 5)
+
+            # Adjacent seeds are not shifted copies of one sequence (seed + t would be)
+            a = [unit_uniform(with_seed(s, UInt64(10)), t) for t in 1:20]
+            b = [unit_uniform(with_seed(s, UInt64(11)), t) for t in 1:20]
+            @test a[2:end] != b[1:(end - 1)]
+            @test a[1:(end - 1)] != b[2:end]
+        end
+
+        @testset "context carries and keeps the streams" begin
+            ctx = make_ctx()
+            @test ctx.streams == SubmodelStreams(UInt64(0), UInt64(0))
+            ctx2 = with_streams(ctx, s)
+            @test ctx2.streams === s
+            @test with_cache(ctx2, [1.0]).streams === s
+            @test ctx2.n_locs == ctx.n_locs && ctx2.cache === ctx.cache
+        end
+
+        @testset "hooks draw from the streams" begin
+            ctx = with_streams(make_ctx(), s)
+            u1 = [unit_uniform(ctx.streams, t, l) for t in 1:5, l in 1:4]
+            u2 = [unit_uniform(ctx.streams, t, l) for l in 1:4, t in 1:5]
+            @test u1 == permutedims(u2)
+        end
+    end
+
     @testset "type stability and allocations" begin
         sm = ShrinkMock(0.01)
         ctx = make_ctx()

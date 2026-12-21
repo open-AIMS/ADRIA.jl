@@ -46,7 +46,9 @@ end
         @test a == rand(ADRIA.stream_rng(rng_seed, ADRIA.STREAM_SELECTION, 4, 2, 1), 5)
         @test a != rand(ADRIA.stream_rng(rng_seed, ADRIA.STREAM_SELECTION, 4, 2, 2), 5)
         @test a != rand(ADRIA.stream_rng(rng_seed, ADRIA.STREAM_SELECTION, 5, 2, 1), 5)
-        @test a != rand(ADRIA.stream_rng(rng_seed, ADRIA.STREAM_SUBMODEL, 4, 2, 1), 5)
+        @test a != rand(
+            ADRIA.stream_rng(rng_seed, ADRIA.ADRIAinterfaces.STREAM_SUBMODEL, 4, 2, 1), 5
+        )
     end
 
     @testset "hashed uniforms give Poisson draws" begin

@@ -126,6 +126,27 @@ function ADRIAinterfaces.init_state(
 end
 
 """
+Submodel that records, in `init_state`, the first word of its `rng` and the first keyed
+uniform of its `ctx.streams`, under its name.
+"""
+struct StreamMock <: ADRIAinterfaces.Submodel
+    name::Symbol
+    seen::Dict{Symbol,Tuple{UInt64,Float64,UInt64}}
+end
+
+ADRIAinterfaces.submodel_name(m::StreamMock) = m.name
+function ADRIAinterfaces.init_state(
+    m::StreamMock, ctx::ADRIAinterfaces.SubmodelContext, params::NamedTuple,
+    rng::Random.AbstractRNG
+)
+    m.seen[m.name] = (
+        rand(rng, UInt64), ADRIAinterfaces.unit_uniform(ctx.streams, 1),
+        ctx.streams.rng_seed
+    )
+    return nothing
+end
+
+"""
     _rel_cover(res)
 
 Relative cover (timesteps x locations) of a run_model/run_scenario result as the result
@@ -537,6 +558,39 @@ end
         # The hooks really ran: every step reduced the cover and was recorded
         @test slots[1].state.nsteps == 4 * (tf - 1)
         @test slots[1].bufs.mock_calls[tf] == 4 * (tf - 1)
+    end
+
+    @testset "submodel random streams follow the scenario seed and the submodel name" begin
+        sc = ADRIA.sample(ADRIA.load_domain(TEST_DOMAIN_PATH, "45"), 4)
+        srow = sc[2, :]
+
+        function draws(models::Vector{Symbol}, seed::UInt64)
+            seen = Dict{Symbol,Tuple{UInt64,Float64,UInt64}}()
+            d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+            for n in models
+                ADRIA.attach!(d2, StreamMock(n, seen))
+            end
+
+            ps = ADRIA.DataCube(Vector(srow); factors=names(srow))
+            ADRIA._init_submodels(
+                d2, ps, collect(ps.factors.val), ADRIA._prepare_submodels(d2), seed
+            )
+            return seen
+        end
+
+        ab = draws([:sm_a, :sm_b], UInt64(5))
+        ba = draws([:sm_b, :sm_a], UInt64(5))
+        only_b = draws([:sm_b], UInt64(5))
+
+        # Attach order and the other attached submodels do not change a submodel's draws
+        @test ab == ba
+        @test ab[:sm_b] == only_b[:sm_b]
+        @test ab[:sm_a] != ab[:sm_b]
+
+        # The scenario seed does
+        other = draws([:sm_a, :sm_b], UInt64(6))
+        @test other[:sm_a][1] != ab[:sm_a][1] && other[:sm_a][2] != ab[:sm_a][2]
+        @test ab[:sm_a][3] == UInt64(5) && other[:sm_a][3] == UInt64(6)
     end
 
     @testset "a scenario set without the submodel's factors is rejected" begin

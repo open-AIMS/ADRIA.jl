@@ -66,8 +66,29 @@ What `view` gives you:
 - `dhw(view)`: degree heating weeks of this timestep, per location. Read-only.
 - `habitable_area(view)`: habitable area per location, absolute. Read-only.
 
-Do not mutate anything else, including `ctx`. `init_state` receives a random
-stream dedicated to the submodel, derived from the scenario rng_seed.
+Do not mutate anything else, including `ctx`.
+
+### Random numbers
+
+`ctx.streams` (a `SubmodelStreams`) holds the submodel's keyed random numbers for the
+scenario. Every draw is addressed by indices, normally the timestep first and then what the
+draw is for (location, group, ...), so it does not depend on how many other draws were made,
+on the order of hooks or threads, or on which other submodels are attached:
+
+- `unit_uniform(ctx.streams, tstep, loc)`: a uniform number in (0, 1), identical on every
+  Julia version. Use it to pick or rank items, for example the `n` smallest of one uniform per
+  location to choose `n` locations at random.
+- `stream_rng(ctx.streams, tstep, loc)`: a generator for that address. Raw `rand(rng)` floats
+  are stable across Julia versions, but `randperm`, `shuffle` and some range samplers are not.
+- `with_seed(ctx.streams, seed)`: the same stream keyed by a seed you own (for example one of
+  your parameters) instead of the scenario's, for draws that must not depend on the scenario.
+
+The streams are keyed by the scenario `rng_seed` and the `submodel_name`, so a counterfactual and
+an intervention scenario with the same environment get the same draws, and attaching or
+reordering other submodels does not change yours. `init_state` receives
+`stream_rng(ctx.streams, 0)`; use timestep numbers from 1 in `step!`. Do not draw from a
+shared sequential generator (`Random.default_rng()` or one of your own) inside `step!`: one
+extra draw would shift every later one.
 
 ### Order of submodels
 

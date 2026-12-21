@@ -35,11 +35,16 @@ export Submodel, Phase, AfterDisturbances
 export ParamSpec, LogSpec, DomainInfo, SubmodelContext, CoralStepView
 export phases, has_phase, step!, record!, init_state, log_specs, validate, prepare
 export load_inputs, parameters, submodel_name
-export cover, dhw, habitable_area, with_cache, alloc_logs
+export cover, dhw, habitable_area, with_cache, with_streams, alloc_logs
+export SubmodelStreams, stream_rng, unit_uniform, with_seed
+
+public philox_words, unit_open, factor_hash, submodel_stream_id, STREAM_SUBMODEL
 
 """Version of this interface. Breaking changes to a hook signature bump the major version;
 adding phases or optional hooks does not."""
-const SUBMODEL_INTERFACE_VERSION = v"0.2.0"
+const SUBMODEL_INTERFACE_VERSION = v"0.3.0"
+
+include("random_streams.jl")
 
 # --- Types -------------------------------------------------------------------------------
 
@@ -241,7 +246,12 @@ not copied: read-only by contract.
 Fields: `n_locs`, `n_groups`, `n_sizes`, `tf` (number of timesteps), `timeframe` (year of
 each timestep), `group_names` (functional group names, so submodels map groups by name and
 not by position), `habitable_area` (habitable area per location, absolute), `habitable_fraction`
-(habitable area as a fraction of each location's area), `connectivity`, `inputs`, `cache`.
+(habitable area as a fraction of each location's area), `connectivity`, `inputs`, `cache`,
+`streams` (the [`SubmodelStreams`](@ref) of this submodel in this scenario: keyed random
+numbers for every hook; the host sets it per scenario, before that it is a placeholder keyed
+by seed 0 and no name).
+
+The constructor without `streams` gives that placeholder.
 """
 struct SubmodelContext{I,C,M<:AbstractMatrix{Float64}}
     n_locs::Int
@@ -255,6 +265,20 @@ struct SubmodelContext{I,C,M<:AbstractMatrix{Float64}}
     connectivity::M
     inputs::I
     cache::C
+    streams::SubmodelStreams
+end
+
+function SubmodelContext(
+    n_locs::Int, n_groups::Int, n_sizes::Int, tf::Int, timeframe::Vector{Int},
+    group_names::Vector{Symbol}, habitable_area::Vector{Float64},
+    habitable_fraction::Vector{Float64}, connectivity::AbstractMatrix{Float64}, inputs,
+    cache
+)
+    return SubmodelContext(
+        n_locs, n_groups, n_sizes, tf, timeframe, group_names, habitable_area,
+        habitable_fraction, connectivity, inputs, cache,
+        SubmodelStreams(UInt64(0), UInt64(0))
+    )
 end
 
 """
@@ -265,7 +289,21 @@ Copy of `ctx` with `cache` set (type parameter `C` follows).
 function with_cache(ctx::SubmodelContext, cache)
     return SubmodelContext(
         ctx.n_locs, ctx.n_groups, ctx.n_sizes, ctx.tf, ctx.timeframe, ctx.group_names,
-        ctx.habitable_area, ctx.habitable_fraction, ctx.connectivity, ctx.inputs, cache
+        ctx.habitable_area, ctx.habitable_fraction, ctx.connectivity, ctx.inputs, cache,
+        ctx.streams
+    )
+end
+
+"""
+    with_streams(ctx::SubmodelContext, streams::SubmodelStreams)::SubmodelContext
+
+Copy of `ctx` with `streams` set. Called by the host once per scenario.
+"""
+function with_streams(ctx::SubmodelContext, streams::SubmodelStreams)::SubmodelContext
+    return SubmodelContext(
+        ctx.n_locs, ctx.n_groups, ctx.n_sizes, ctx.tf, ctx.timeframe, ctx.group_names,
+        ctx.habitable_area, ctx.habitable_fraction, ctx.connectivity, ctx.inputs, ctx.cache,
+        streams
     )
 end
 
@@ -386,8 +424,11 @@ end
 
 Called once per scenario. Returns the mutable per-scenario state handed to
 [`step!`](@ref) and [`record!`](@ref). Return a concretely typed value. `params` holds the
-submodel's declared parameters by name. `rng` is a random stream dedicated to this
-submodel in this scenario, derived from the scenario rng_seed. Default: `nothing`.
+submodel's declared parameters by name. `rng` is `stream_rng(ctx.streams, 0)`: a random
+stream dedicated to this submodel in this scenario, keyed by the scenario rng_seed and the
+[`submodel_name`](@ref), so it does not change when other submodels are attached. For
+draws during the run use `ctx.streams` in [`step!`](@ref) (see [`SubmodelStreams`](@ref)).
+Default: `nothing`.
 """
 init_state(::Submodel, ::SubmodelContext, ::NamedTuple, ::AbstractRNG) = nothing
 
@@ -400,6 +441,11 @@ Advance the submodel for one timestep at `phase` (only called for phases in
 (decrease only at [`AfterDisturbances`](@ref)); must not mutate anything else, including
 `ctx`. The order in which submodels are stepped within a phase is up to the host and
 can affect results: do not rely on it. Default: no-op.
+
+Random numbers: draw from `ctx.streams` (for example `unit_uniform(ctx.streams, tstep, loc)`)
+instead of a generator of your own or a shared sequential one. Draws keyed by `tstep` and what
+they are for do not depend on the order of hooks, threads or other submodels, so scenarios
+can be compared pairwise.
 """
 function step!(
     ::Submodel, ::Phase, state, ::SubmodelContext, ::CoralStepView, tstep::Int, year::Int
