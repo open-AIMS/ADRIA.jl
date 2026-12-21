@@ -128,8 +128,9 @@ for every scenario, but scenarios still differ from each other. Unset or `"false
 no base rng seed. Before this scheme, a set value was used as the `rng_seed` of every
 scenario.
 
-`cots_larval_conn_seed`, a parameter of the COTS submodel, seeds a separate generator used
-only for its annual larval-connectivity draws.
+Submodels draw from keyed streams (`ctx.streams`, see ADRIAinterfaces) that follow this
+`rng_seed` and the submodel's name, so they do not depend on the attach order or on other
+submodels.
 
 # Arguments
 - `param_set` : YAXArray of scenario parameter values for a single run.

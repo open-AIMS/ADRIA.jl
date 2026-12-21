@@ -92,7 +92,7 @@ each one is recorded in the scenario table and the result set.
 | feeding | `cots_consumption_rate_fast`, `cots_consumption_rate_slow`, `cots_handling_time`, `cots_consumption_exponent_fast`, `cots_consumption_exponent_slow` |
 | immigration | `cots_immigration_base`, `cots_immigration_threshold`, `cots_immigration_exponent` |
 | optional mechanisms (0 = off) | `cots_adult_senescence`, `cots_allee_stretched`, `cots_juvenile_predation`, `cots_per_capita_consumption`, `cots_preferred_condition`, `cots_preferred_prey_starvation` |
-| reef-scale dispersal and inputs | `cots_separated_recruitment`, `cots_larval_fecundity`, `cots_larval_conn_mode`, `cots_larval_conn_seed`, `cots_external_outbreak_production`, `cots_initial_state_scale` |
+| reef-scale dispersal and inputs | `cots_separated_recruitment`, `cots_larval_fecundity`, `cots_larval_conn_mode`, `cots_external_outbreak_production`, `cots_initial_state_scale` |
 | mechanism parameters | `cots_senescence_age`, `cots_senescence_mortality`, `cots_allee_exponent`, `cots_juvenile_predation_capacity`, `cots_consumption_m2_per_adult_year`, `cots_condition_saturation`, `cots_condition_memory_years`, `cots_starvation_preferred_threshold`, `cots_starvation_memory_years` |
 
 Every factor name starts with `cots_`. The factors that are COTSMod parameters are mapped
@@ -114,7 +114,14 @@ ADRIA derives each scenario's rng_seed from a hash of its environmental and ecol
 values, so a counterfactual and its interventions share a rng_seed. The parameters of attached
 submodels are left out of the hash, so attaching COTS does not change a scenario's rng_seed.
 `ADRIA_RNG_SEED`, when set, is mixed into the hash as a base rng seed.
-`cots_larval_conn_seed` seeds its own generator for the annual-matrix draws.
+
+Submodels draw random numbers from keyed streams (`ctx.streams` in ADRIAinterfaces) that follow
+the scenario's rng_seed and the submodel's name, so they do not depend on the order in which
+submodels are attached or on the Julia version. COTS uses its stream to choose the locations that
+start with COTS and, in larval connectivity mode 2, the annual matrix of each year. A
+counterfactual and its interventions therefore share them, and replicates made with
+`ADRIA_RNG_SEED` also vary the connectivity history. The history is not a factor of its own, so a
+sensitivity analysis counts its variation as residual noise.
 
 ## Outputs
 
@@ -157,7 +164,7 @@ described above. Their layout and formats are in the docstring of `CotsInputs` i
 - `cots_settlement_modifier.csv`: settlement multipliers per location.
 
 `cots_larval_conn_mode` selects the connectivity: 0 uses the mean matrix, 1 steps through
-the annual matrices in turn, and 2 draws one each year using `cots_larval_conn_seed`.
+the annual matrices in turn, and 2 draws one each year using the scenario's random numbers.
 Unsupported combinations (for example separated recruitment without annual connectivity)
 are rejected before any scenario runs.
 
