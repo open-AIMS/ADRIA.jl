@@ -203,7 +203,7 @@ Calculates coral recruitment for each species/group and location.
 
 # Returns
 λ, total coral recruitment for each coral taxa and location based on a Poisson distribution
-(drawn by inverse CDF from a uniform hashed from the entry, see `poisson_inv`).
+(drawn by inverse CDF from a uniform hashed from the entry).
 """
 function recruitment_rate(
     larval_pool::AbstractArray{T,2}, A::AbstractArray{T};
@@ -213,10 +213,9 @@ function recruitment_rate(
     sd = settler_density.(α, β, larval_pool) .* A'
 
     @inbounds for r in axes(sd, 2), g in axes(sd, 1)
-        sd[g, r] = poisson_inv(
-            sd[g, r],
-            unit_open(first(philox_words(rng_seed, STREAM_RECRUITMENT, tstep, g, r)))
-        )
+        λ = sd[g, r]
+        u = unit_open(first(philox_words(rng_seed, STREAM_RECRUITMENT, tstep, g, r)))
+        sd[g, r] = λ > 0 ? Float64(quantile(Poisson(λ), u)) : 0.0
     end
 
     return sd

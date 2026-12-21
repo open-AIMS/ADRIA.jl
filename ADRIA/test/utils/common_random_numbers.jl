@@ -53,8 +53,8 @@ end
         # Sample moments of hashed draws match the Poisson
         for λ in (3.0, 80.0)
             x = [
-                ADRIA.poisson_inv(
-                    λ,
+                quantile(
+                    Poisson(λ),
                     ADRIA.unit_open(
                         first(ADRIA.philox_words(UInt64(1), UInt64(1), 1, 1, r))
                     )
