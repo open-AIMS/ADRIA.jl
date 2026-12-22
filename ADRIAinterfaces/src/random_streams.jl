@@ -65,27 +65,6 @@ Map a random word to a uniform on the open interval (0, 1): the values lie in
 @inline unit_open(h::UInt64)::Float64 = ((h >> 12) + 0.5) * 0x1.0p-52
 
 """
-    stream_rng(
-        rng_seed::UInt64, stream::UInt64, i::Integer, j::Integer=0, k::Integer=0
-    )::Xoshiro
-
-Low-level form, used by the core model: a `Xoshiro` generator for the address `(i, j, k)` of
-`stream`, seeded from the four `philox_words` of that address. Distinct `(stream, i, j, k)`
-give independent sequences, and a sequence does not depend on any other consumer. Submodels
-call the [`SubmodelStreams`](@ref) method, which supplies `rng_seed` and `stream` itself.
-
-The numbers of a generator are only as stable across Julia versions as the sampler that turns
-them into values: raw words and `rand(rng)` floats are stable, `randperm`, `shuffle` and some
-range samplers are not. Use [`unit_uniform`](@ref) where results must not depend on the Julia
-version.
-"""
-function stream_rng(
-    rng_seed::UInt64, stream::UInt64, i::Integer, j::Integer=0, k::Integer=0
-)::Xoshiro
-    return Xoshiro(philox_words(rng_seed, stream, i, j, k)...)
-end
-
-"""
     factor_hash(values::AbstractVector{<:Real}; base_seed=nothing)::UInt64
 
 Order-dependent hash of the bit patterns of `values` (`-0.0` is treated as `0.0`), with an
@@ -157,6 +136,27 @@ end
 
 function SubmodelStreams(rng_seed::Integer, name::Symbol)::SubmodelStreams
     return SubmodelStreams(_nonneg_uint64(rng_seed, :rng_seed), submodel_stream_id(name))
+end
+
+"""
+    stream_rng(
+        rng_seed::UInt64, stream::UInt64, i::Integer, j::Integer=0, k::Integer=0
+    )::Xoshiro
+
+Low-level form, used by the core model: a `Xoshiro` generator for the address `(i, j, k)` of
+`stream`, seeded from the four `philox_words` of that address. Distinct `(stream, i, j, k)`
+give independent sequences, and a sequence does not depend on any other consumer. Submodels
+call the [`SubmodelStreams`](@ref) method, which supplies `rng_seed` and `stream` itself.
+
+The numbers of a generator are only as stable across Julia versions as the sampler that turns
+them into values: raw words and `rand(rng)` floats are stable, `randperm`, `shuffle` and some
+range samplers are not. Use [`unit_uniform`](@ref) where results must not depend on the Julia
+version.
+"""
+function stream_rng(
+    rng_seed::UInt64, stream::UInt64, i::Integer, j::Integer=0, k::Integer=0
+)::Xoshiro
+    return Xoshiro(philox_words(rng_seed, stream, i, j, k)...)
 end
 
 """
