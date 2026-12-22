@@ -14,13 +14,17 @@ const PHILOX_ROUNDS = Val(10)
 const COUNTER_PAD = UInt64(0)
 
 """
-Salt of the Philox call that turns a hashed submodel name into its stream id (see
-[`submodel_stream_id`](@ref)): it is the first key word of that call, not a stream itself. A
-submodel's stream is `submodel_stream_id(name)`, a pseudo-random 64-bit value, so it coincides
-with a stream of the core model (small integers such as 1 and 2) only with probability of
-about 2^-63.
+Salt (not a stream id) of the Philox call that turns a hashed submodel name into its stream
+id, see [`submodel_stream_id`](@ref): the first key word of that call.
 """
-const STREAM_SUBMODEL = UInt64(3)
+const SALT_SUBMODEL_STREAM = UInt64(3)
+
+"""
+Salt (not a stream id) of the Philox call that turns a hashed core stream name into its
+stream id, see [`core_stream_id`](@ref). It differs from `SALT_SUBMODEL_STREAM`, so a core
+stream and a submodel with the same name still get different ids.
+"""
+const SALT_CORE_STREAM = UInt64(4)
 
 """
     _nonneg_uint64(x::Integer, name::Symbol)::UInt64
@@ -91,23 +95,43 @@ function factor_hash(values::AbstractVector{<:Real}; base_seed=nothing)::UInt64
 end
 
 """
-    submodel_stream_id(name::Symbol)::UInt64
+    _stream_id(name::Symbol, salt::UInt64)::UInt64
 
-Stream id of the submodel called `name` (see [`submodel_name`](@ref)): a 64-bit FNV-1a hash
-of the name, mixed once through Philox with `STREAM_SUBMODEL`. It depends only on the name,
-so attaching another submodel, or attaching the models in another order, does not change the
-draws of a submodel. (`Base.hash` is not used: it is not stable across Julia versions.)
+A 64-bit FNV-1a hash of `name`, mixed once through Philox with `salt` as the first key word.
+It depends only on the name and the salt. (`Base.hash` is not used: it is not stable across
+Julia versions.)
 """
-function submodel_stream_id(name::Symbol)::UInt64
+function _stream_id(name::Symbol, salt::UInt64)::UInt64
     h = 0xcbf29ce484222325
     for byte in codeunits(String(name))
         h = xor(h, UInt64(byte)) * 0x00000100000001b3
     end
 
     return philox(
-        (STREAM_SUBMODEL, h), (UInt64(0), UInt64(0), UInt64(0), COUNTER_PAD), PHILOX_ROUNDS
+        (salt, h), (UInt64(0), UInt64(0), UInt64(0), COUNTER_PAD), PHILOX_ROUNDS
     )[1]
 end
+
+"""
+    submodel_stream_id(name::Symbol)::UInt64
+
+Stream id of the submodel called `name` (see [`submodel_name`](@ref)), derived from the name
+with `SALT_SUBMODEL_STREAM`. It depends only on the name, so attaching another submodel, or
+attaching the models in another order, does not change the draws of a submodel.
+"""
+submodel_stream_id(name::Symbol)::UInt64 = _stream_id(name, SALT_SUBMODEL_STREAM)
+
+"""
+    core_stream_id(name::Symbol)::UInt64
+
+Stream id of the core model stream called `name`, derived from the name with
+`SALT_CORE_STREAM`, so it cannot equal the id of a submodel of the same name. Meant for the
+host model: define it once as a constant (do not hash inside a draw loop). A submodel should
+use [`SubmodelStreams`](@ref) instead, or it would be correlated with the core draws.
+
+The name is part of the results: renaming a stream changes every draw made from it.
+"""
+core_stream_id(name::Symbol)::UInt64 = _stream_id(name, SALT_CORE_STREAM)
 
 """
     SubmodelStreams(rng_seed::Integer, name::Symbol)

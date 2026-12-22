@@ -45,7 +45,7 @@ using
 
 # Counter-based random streams (Philox4x64-10); the streams of the core model are defined
 # where they are used, in `ecosystem/corals/growth.jl` and `model_phases.jl`.
-using ADRIAinterfaces: philox_words, unit_open, stream_rng, factor_hash
+using ADRIAinterfaces: philox_words, unit_open, stream_rng, factor_hash, core_stream_id
 
 include("utils/text_display.jl")  # need better name for this file
 include("utils/setup.jl")
