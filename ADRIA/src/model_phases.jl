@@ -1,4 +1,24 @@
 """
+Stream of the random (unguided) site selection. The generator for one selection is
+`stream_rng(rng_seed, STREAM_SELECTION, tstep, procedure, share)`, where `procedure` is one
+of `SELECTION_FOG`, `SELECTION_LVM` or `SELECTION_CAQ` and `share` is the index of the
+target-location share being filled (0 for fog, which has none).
+
+Every draw is a pure function of `(rng_seed, stream, indices)`. Changing this id or the key
+layout changes all results.
+"""
+const STREAM_SELECTION = UInt64(2)
+
+"Second index of `STREAM_SELECTION` for the fogging site selection."
+const SELECTION_FOG = 1
+
+"Second index of `STREAM_SELECTION` for the LvM site selection."
+const SELECTION_LVM = 2
+
+"Second index of `STREAM_SELECTION` for the coral aquaculture (CAq) site selection."
+const SELECTION_CAQ = 3
+
+"""
     _grow_corals!(C_cover, C_cover_t, recruitment, gs, tstep)
 
 Growth phase of a timestep: take the cover of `tstep - 1` into `C_cover_t` (absolute area),

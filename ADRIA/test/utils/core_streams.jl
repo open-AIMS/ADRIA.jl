@@ -10,7 +10,7 @@ if !@isdefined(TEST_DOMAIN_PATH)
     const TEST_DOMAIN_PATH = joinpath(TEST_DATA_DIR, "Test_domain")
 end
 
-@testset "Common random numbers" begin
+@testset "Core random streams" begin
     @testset "philox words are deterministic and distinct" begin
         rng_seed = UInt64(12345)
         words(s, t, g, r) = ADRIA.philox_words(rng_seed, s, t, g, r)
