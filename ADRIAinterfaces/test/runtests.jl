@@ -21,6 +21,11 @@ end
         Aqua.test_all(ADRIAinterfaces)
     end
 
+    @testset "interface version" begin
+        project = Base.parsed_toml(joinpath(pkgdir(ADRIAinterfaces), "Project.toml"))
+        @test ADRIAinterfaces.interface_version() == VersionNumber(project["version"])
+    end
+
     @testset "no-op defaults" begin
         sm = NoOpMock()
         ctx = make_ctx()

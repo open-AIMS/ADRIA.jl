@@ -735,7 +735,7 @@ function _provenance_record(domain::Domain)::Dict{String,Any}
     return Dict{String,Any}(
         "adria_version" => "v" * string(pkgversion(@__MODULE__)),
         "julia_version" => string(VERSION),
-        "interface_version" => string(ADRIAinterfaces.SUBMODEL_INTERFACE_VERSION),
+        "interface_version" => string(ADRIAinterfaces.interface_version()),
         "models" => models,
         "overrides" =>
             Dict{String,Any}[o for a in attached_submodels(domain) for o in a.overrides]

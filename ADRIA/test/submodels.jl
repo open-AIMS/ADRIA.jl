@@ -234,7 +234,7 @@ end
         @test [m["type"] for m in rec["models"]] ==
             ["Main.MockSubmodels.RecordingMock", "Main.MockSubmodels.NoOpMock"]
         @test all(isnothing(m["version"]) for m in rec["models"])  # not a package
-        @test rec["interface_version"] == string(ADRIAinterfaces.SUBMODEL_INTERFACE_VERSION)
+        @test rec["interface_version"] == string(ADRIAinterfaces.interface_version())
         @test rec["adria_version"] == "v" * string(pkgversion(ADRIA))
         @test rec["julia_version"] == string(VERSION)
         @test isempty(rec["overrides"])

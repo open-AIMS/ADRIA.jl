@@ -41,11 +41,15 @@ export load_inputs, parameters, submodel_name
 export cover, dhw, habitable_area, with_cache, with_streams, alloc_logs
 export SubmodelStreams, stream_rng, unit_uniform
 
-public philox_words, unit_open, factor_hash, submodel_stream_id
+public interface_version, philox_words, unit_open, factor_hash, submodel_stream_id
 
-"""Version of this interface. Breaking changes to a hook signature bump the major version;
-adding phases or optional hooks does not."""
-const SUBMODEL_INTERFACE_VERSION = v"0.3.0"
+"""
+    interface_version()::VersionNumber
+
+Version of this interface, which is the version of the ADRIAinterfaces package. Breaking
+changes to a hook signature bump the major version; adding phases or optional hooks does not.
+"""
+interface_version()::VersionNumber = pkgversion(@__MODULE__)
 
 include("random_streams.jl")
 
