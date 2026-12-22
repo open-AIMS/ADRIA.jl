@@ -19,7 +19,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  test-makie:
+  test-viz:
+    # One job for both backends. The Makie and Plotly extensions cannot be loaded in the
+    # same Julia session, so each backend's tests run in their own `Pkg.test()` process,
+    # but they share this runner: the test environment (which holds the packages of both
+    # backends) is installed and compiled once, and the second run reuses it.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -41,25 +45,11 @@ jobs:
         run: |
           cd ADRIAviz
           julia --project=. -e 'using Pkg; Pkg.test()'
-
-  test-plotly:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v2
-        with:
-          version: '1.12'
-      - uses: julia-actions/cache@v3
-        with:
-          cache-name: adriaviz-setup-cache-v2
-      - name: Dev ADRIA into ADRIAviz environment
-        run: |
-          cd ADRIAviz
-          julia --project=. -e 'using Pkg; Pkg.develop(path="../ADRIA"); Pkg.instantiate()'
       - name: Test ADRIAviz (Plotly backend)
-        # Runs in a completely separate job/runner so no Makie package can
-        # be present — the Makie and Plotly extensions are mutually exclusive
-        # per session.
+        # A separate process from the Makie step above: no Makie package is loaded into
+        # this session (plotly.jl checks that). Runs even if the Makie step failed, so one
+        # failing backend does not hide the other.
+        if: ${{ !cancelled() }}
         env:
           ADRIA_RUN_PLOTLY_TESTS: "1"
         run: |
