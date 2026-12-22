@@ -147,19 +147,6 @@ end
             @test rand(stream_rng(s, 3, 2), 5) != rand(stream_rng(s, 3, 3), 5)
         end
 
-        @testset "with_seed re-keys the draws and keeps the submodel" begin
-            r = with_seed(s, UInt64(7))
-            @test r.rng_seed == UInt64(7) && r.stream == s.stream
-            @test unit_uniform(r, 5) == unit_uniform(SubmodelStreams(UInt64(7), :cots), 5)
-            @test unit_uniform(r, 5) != unit_uniform(s, 5)
-
-            # Adjacent seeds are not shifted copies of one sequence (seed + t would be)
-            a = [unit_uniform(with_seed(s, UInt64(10)), t) for t in 1:20]
-            b = [unit_uniform(with_seed(s, UInt64(11)), t) for t in 1:20]
-            @test a[2:end] != b[1:(end - 1)]
-            @test a[1:(end - 1)] != b[2:end]
-        end
-
         @testset "context carries and keeps the streams" begin
             ctx = make_ctx()
             @test ctx.streams == SubmodelStreams(UInt64(0), UInt64(0))

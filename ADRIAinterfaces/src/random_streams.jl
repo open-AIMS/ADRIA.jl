@@ -44,9 +44,10 @@ Map a random word to a uniform on the open interval (0, 1): the values lie in
 """
     stream_rng(rng_seed::UInt64, stream::UInt64, i, j=0, k=0)::Xoshiro
 
-Generator for the sequence `(i, j, k)` of a stream, seeded from the four `philox_words` of that
-index. Distinct `(stream, i, j, k)` give independent sequences, and a sequence does not depend on
-any other consumer.
+Low-level form, used by the core model: a `Xoshiro` generator for the address `(i, j, k)` of
+`stream`, seeded from the four `philox_words` of that address. Distinct `(stream, i, j, k)` give
+independent sequences, and a sequence does not depend on any other consumer. Submodels call the
+[`SubmodelStreams`](@ref) method, which supplies `rng_seed` and `stream` itself.
 
 The numbers of a generator are only as stable across Julia versions as the sampler that turns
 them into values: raw words and `rand(rng)` floats are stable, `randperm`, `shuffle` and some
@@ -113,8 +114,8 @@ used for [`init_state`](@ref) (its `rng` argument is `stream_rng(ctx.streams, 0)
 `i = tstep` (from 1) in [`step!`](@ref).
 
 The draws follow the scenario `rng_seed` of the host, so a counterfactual and an intervention
-scenario with the same environment get the same draws. To draw independently of the scenario,
-re-key with [`with_seed`](@ref).
+scenario with the same environment get the same draws. Two submodels never share draws, because
+the stream id is a hash of the submodel name.
 
 Fields: `rng_seed` (seed of the scenario), `stream` (the [`submodel_stream_id`](@ref)).
 """
@@ -130,8 +131,11 @@ end
 """
     stream_rng(s::SubmodelStreams, i, j=0, k=0)::Xoshiro
 
-Generator for the draw `(i, j, k)` of the submodel's stream. See the note on sampler stability
-at the other [`stream_rng`](@ref) method.
+A `Xoshiro` generator for the address `(i, j, k)` of the submodel's stream: the same as the
+low-level [`stream_rng`](@ref) with `s.rng_seed` and `s.stream`. Use it when one address needs
+several numbers (a vector, a shuffle); use [`unit_uniform`](@ref) when it needs one. The same
+address always gives the same generator, whatever was drawn elsewhere. See the note on sampler
+stability at the low-level method.
 """
 function stream_rng(s::SubmodelStreams, i, j=0, k=0)::Xoshiro
     return stream_rng(s.rng_seed, s.stream, i, j, k)
@@ -147,15 +151,4 @@ items (for example `partialsortperm(uniforms, 1:n)` to choose `n` locations at r
 """
 function unit_uniform(s::SubmodelStreams, i, j=0, k=0)::Float64
     return unit_open(first(philox_words(s.rng_seed, s.stream, i, j, k)))
-end
-
-"""
-    with_seed(s::SubmodelStreams, seed::UInt64)::SubmodelStreams
-
-The same submodel stream keyed by `seed` instead of the scenario `rng_seed`. Use it for draws
-that must not depend on the scenario, only on a seed the submodel owns (for example a
-parameter): scenarios with the same `seed` then get the same draws.
-"""
-function with_seed(s::SubmodelStreams, seed::UInt64)::SubmodelStreams
-    return SubmodelStreams(seed, s.stream)
 end

@@ -36,7 +36,7 @@ export ParamSpec, LogSpec, DomainInfo, SubmodelContext, CoralStepView
 export phases, has_phase, step!, record!, init_state, log_specs, validate, prepare
 export load_inputs, parameters, submodel_name
 export cover, dhw, habitable_area, with_cache, with_streams, alloc_logs
-export SubmodelStreams, stream_rng, unit_uniform, with_seed
+export SubmodelStreams, stream_rng, unit_uniform
 
 public philox_words, unit_open, factor_hash, submodel_stream_id, STREAM_SUBMODEL
 

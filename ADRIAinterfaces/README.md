@@ -80,8 +80,6 @@ on the order of hooks or threads, or on which other submodels are attached:
   location to choose `n` locations at random.
 - `stream_rng(ctx.streams, tstep, loc)`: a generator for that address. Raw `rand(rng)` floats
   are stable across Julia versions, but `randperm`, `shuffle` and some range samplers are not.
-- `with_seed(ctx.streams, seed)`: the same stream keyed by a seed you own (for example one of
-  your parameters) instead of the scenario's, for draws that must not depend on the scenario.
 
 The streams are keyed by the scenario `rng_seed` and the `submodel_name`, so a counterfactual and
 an intervention scenario with the same environment get the same draws, and attaching or
