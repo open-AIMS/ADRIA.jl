@@ -189,6 +189,18 @@ function settler_density(α::T, β::T, L::T)::Float64 where {T<:Float64}
 end
 
 """
+Stream of the Poisson recruit counts. The draw for one coral group in one location and
+timestep is
+`unit_open(first(philox_words(rng_seed, STREAM_RECRUITMENT, tstep, group, loc)))`, a uniform
+on (0, 1) that is passed through the inverse Poisson CDF, so a counterfactual and its
+intervention scenarios get paired counts wherever their mean settler density agrees.
+
+Every draw is a pure function of `(rng_seed, stream, indices)`. Changing this id or the key
+layout changes all results.
+"""
+const STREAM_RECRUITMENT = UInt64(1)
+
+"""
     recruitment_rate(larval_pool::AbstractArray{T,2}, A::AbstractArray{T}; α=2.5, β=5000.0, rng_seed::UInt64, tstep::Int)
 
 Calculates coral recruitment for each species/group and location.
