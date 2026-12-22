@@ -2,18 +2,30 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "ac5e69117c52573a82d538aefb8abaeeee072d40"
+project_hash = "caa65ff536097b389c682b0e9f45f832f950386b"
 
 [[deps.ADRIAinterfaces]]
-deps = ["Random"]
+deps = ["Random", "Random123"]
 path = "."
 uuid = "614a4c2d-c4df-40cc-95b9-f7070135fec7"
-version = "0.2.0"
+version = "0.3.0"
 
 [[deps.Random]]
 deps = ["SHA"]
 uuid = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 version = "1.11.0"
+
+[[deps.Random123]]
+deps = ["Random", "RandomNumbers"]
+git-tree-sha1 = "dbe5fd0b334694e905cb9fda73cd8554333c46e2"
+uuid = "74087812-796a-5b5d-8853-05524746bad3"
+version = "1.7.1"
+
+[[deps.RandomNumbers]]
+deps = ["Random"]
+git-tree-sha1 = "c6ec94d2aaba1ab2ff983052cf6a606ca5985902"
+uuid = "e6cf234a-135c-5ec9-84dd-332b85af5143"
+version = "1.6.0"
 
 [[deps.SHA]]
 uuid = "ea8e919c-243c-51af-8825-aaa63cd721ce"

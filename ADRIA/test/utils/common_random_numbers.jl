@@ -46,7 +46,20 @@ end
         @test a == rand(ADRIA.stream_rng(rng_seed, ADRIA.STREAM_SELECTION, 4, 2, 1), 5)
         @test a != rand(ADRIA.stream_rng(rng_seed, ADRIA.STREAM_SELECTION, 4, 2, 2), 5)
         @test a != rand(ADRIA.stream_rng(rng_seed, ADRIA.STREAM_SELECTION, 5, 2, 1), 5)
-        @test a != rand(ADRIA.stream_rng(rng_seed, ADRIA.STREAM_SUBMODEL, 4, 2, 1), 5)
+        @test a != rand(
+            ADRIA.stream_rng(
+                rng_seed, ADRIA.ADRIAinterfaces.submodel_stream_id(:cots), 4, 2, 1
+            ),
+            5
+        )
+    end
+
+    @testset "submodel streams never coincide with the core streams" begin
+        ids = [
+            ADRIA.ADRIAinterfaces.submodel_stream_id(n) for
+            n in (:cots, :a, :b, :shrink_mock, :other)
+        ]
+        @test all(!in((ADRIA.STREAM_RECRUITMENT, ADRIA.STREAM_SELECTION)), ids)
     end
 
     @testset "hashed uniforms give Poisson draws" begin

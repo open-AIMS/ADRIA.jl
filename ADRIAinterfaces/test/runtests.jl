@@ -21,6 +21,11 @@ end
         Aqua.test_all(ADRIAinterfaces)
     end
 
+    @testset "interface version" begin
+        project = Base.parsed_toml(joinpath(pkgdir(ADRIAinterfaces), "Project.toml"))
+        @test ADRIAinterfaces.interface_version() == VersionNumber(project["version"])
+    end
+
     @testset "no-op defaults" begin
         sm = NoOpMock()
         ctx = make_ctx()
@@ -105,7 +110,81 @@ end
         @test bufs.mock_calls[2] == 1 && bufs.mock_cover[2] == 2
     end
 
+    @testset "keyed random streams" begin
+        id(name::Symbol) = ADRIAinterfaces.submodel_stream_id(name)
+
+        # Golden values: a change here changes every submodel draw for a given seed, and they
+        # must be the same on every Julia version
+        @test id(:cots) == 0x62b934f33cffc628
+        @test ADRIAinterfaces.philox_words(UInt64(0), UInt64(0), 0, 0, 0) == (
+            0x16554d9eca36314c, 0xdb20fe9d672d0fdc, 0xd7e772cee186176b, 0x7e68b68aec7ba23b
+        )
+        s = SubmodelStreams(UInt64(42), :cots)
+        @test unit_uniform(s, 1, 2, 3) == 0.8848592661885831
+        @test unit_uniform(s, 0) == 0.24760024099071487
+        @test rand(stream_rng(s, 0), UInt64) == 0x0c08e9b4bac1b76b
+
+        @testset "stream ids depend on the name only" begin
+            @test id(:cots) == id(:cots)
+            @test length(unique(id.([:cots, :COTS, :other, :a, :b]))) == 5
+            @test !(id(:cots) in (UInt64(0), UInt64(1), UInt64(2)))
+            @test SubmodelStreams(UInt64(1), :cots).stream == id(:cots)
+
+            # Any integer seed type works; a negative seed or index is rejected
+            @test SubmodelStreams(42, :cots) == SubmodelStreams(UInt64(42), :cots)
+            @test_throws DomainError SubmodelStreams(-1, :cots)
+            @test_throws DomainError unit_uniform(s, -1)
+            @test_throws DomainError stream_rng(s, 0, -1)
+        end
+
+        @testset "draws are keyed, not sequential" begin
+            # The same address always gives the same number, whatever was drawn before
+            u = unit_uniform(s, 4, 1, 9)
+            unit_uniform(s, 5, 1, 9)
+            rand(stream_rng(s, 4), 100)
+            @test unit_uniform(s, 4, 1, 9) == u
+
+            # Any index, the seed or the submodel changes the draw
+            others = [
+                unit_uniform(s, 5, 1, 9), unit_uniform(s, 4, 2, 9),
+                unit_uniform(s, 4, 1, 8),
+                unit_uniform(SubmodelStreams(UInt64(43), :cots), 4, 1, 9),
+                unit_uniform(SubmodelStreams(UInt64(42), :other), 4, 1, 9)
+            ]
+            @test all(!=(u), others)
+
+            @test all(0.0 < unit_uniform(s, t, l) < 1.0 for t in 1:50, l in 1:50)
+            @test rand(stream_rng(s, 3, 2), 5) == rand(stream_rng(s, 3, 2), 5)
+            @test rand(stream_rng(s, 3, 2), 5) != rand(stream_rng(s, 3, 3), 5)
+        end
+
+        @testset "context carries and keeps the streams" begin
+            ctx = make_ctx()
+            @test ctx.streams == SubmodelStreams(UInt64(0), UInt64(0))
+            ctx2 = with_streams(ctx, s)
+            @test ctx2.streams === s
+            @test with_cache(ctx2, [1.0]).streams === s
+            @test ctx2.n_locs == ctx.n_locs && ctx2.cache === ctx.cache
+            @test typeof(ctx2) == typeof(ctx)
+            @test ctx2.inputs === ctx.inputs && ctx2.connectivity === ctx.connectivity
+            @test with_cache(ctx2, [1.0]).connectivity === ctx.connectivity
+        end
+
+        @testset "keyed draws do not depend on evaluation order" begin
+            ctx = with_streams(make_ctx(), s)
+            u1 = [unit_uniform(ctx.streams, t, l) for t in 1:5, l in 1:4]
+            u2 = [unit_uniform(ctx.streams, t, l) for l in 1:4, t in 1:5]
+            @test u1 == permutedims(u2)
+        end
+    end
+
     @testset "type stability and allocations" begin
+        s = SubmodelStreams(UInt64(42), :cots)
+        @inferred unit_uniform(s, 3, 2)
+        @inferred stream_rng(s, 3, 2)
+        unit_uniform(s, 3, 2)
+        @test (@allocated unit_uniform(s, 3, 2)) == 0
+
         sm = ShrinkMock(0.01)
         ctx = make_ctx()
         bufs = alloc_logs(log_specs(sm, ctx))

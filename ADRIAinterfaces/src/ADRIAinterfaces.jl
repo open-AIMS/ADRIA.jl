@@ -4,9 +4,12 @@
 Contracts between the ADRIA run loop and optional submodels (models that run alongside the
 coral model, for example a predator or a disease model).
 
-This package holds contracts only: no ADRIA types, no model code and no simulation loop.
-ADRIA depends on it and calls the hooks defined here at fixed points of a scenario run; a
-submodel package (or an ADRIA-side adapter for it) depends on it and implements them.
+This package holds the contracts (hooks, phases and small concrete types such as
+[`SubmodelContext`](@ref) and [`SubmodelStreams`](@ref)) and the counter-based random streams
+(Philox4x64-10) that the host and the submodels share. It has no ADRIA types, no model code and
+no simulation loop. ADRIA depends on it and calls the hooks defined here at fixed points of a
+scenario run; a submodel package (or an ADRIA-side adapter for it) depends on it and implements
+them.
 
 # Call order (per scenario run)
 
@@ -35,11 +38,20 @@ export Submodel, Phase, AfterDisturbances
 export ParamSpec, LogSpec, DomainInfo, SubmodelContext, CoralStepView
 export phases, has_phase, step!, record!, init_state, log_specs, validate, prepare
 export load_inputs, parameters, submodel_name
-export cover, dhw, habitable_area, with_cache, alloc_logs
+export cover, dhw, habitable_area, with_cache, with_streams, alloc_logs
+export SubmodelStreams, stream_rng, unit_uniform
 
-"""Version of this interface. Breaking changes to a hook signature bump the major version;
-adding phases or optional hooks does not."""
-const SUBMODEL_INTERFACE_VERSION = v"0.2.0"
+public interface_version, philox_words, unit_open, factor_hash, submodel_stream_id
+
+"""
+    interface_version()::VersionNumber
+
+Version of this interface, which is the version of the ADRIAinterfaces package. Breaking
+changes to a hook signature bump the major version; adding phases or optional hooks does not.
+"""
+interface_version()::VersionNumber = pkgversion(@__MODULE__)
+
+include("random_streams.jl")
 
 # --- Types -------------------------------------------------------------------------------
 
@@ -67,9 +79,9 @@ abstract type Phase end
 The only phase currently called. It happens in each timestep after the core model's
 disturbances (bleaching and cyclone mortality) and before survival is propagated to the
 coral groups. Order within the phase: core disturbances, then the submodels the host runs,
-then survival propagation. The order of the submodels is up to the host and may change
-(for example when COTS moves out of ADRIA); because each submodel sees the cover left by
-the ones before it, the order can affect results, so do not rely on a position.
+then survival propagation. The order of the submodels is up to the host and may change;
+because each submodel sees the cover left by the ones before it, the order can affect
+results, so do not rely on a position.
 
 At this phase a submodel may only reduce coral cover (see [`CoralStepView`](@ref)).
 """
@@ -102,9 +114,7 @@ does so in `ADRIA.spec_rows`).
 - `constant::Bool`: if `true` (the default) the factor is held at `default` when sampling
   and `dist_params` is only the range it may be widened to.
 
-Note: the struct grew from 7 to 11 fields, so the positional constructor changed. Use the
-keyword constructor. Version 0.1.0 of this package has not been tagged or released (it is
-covered by the 0.2.0-dev window), so this is not a breaking release change.
+Use the keyword constructor: the positional one has changed between releases.
 """
 struct ParamSpec
     name::Symbol
@@ -186,9 +196,8 @@ end
 Declaration of one per-scenario output log of a submodel. The host allocates a
 `Float64` array of `size` for it, passes it to [`record!`](@ref) and returns it among the
 run results, grouped by submodel: `submodel_logs.<submodel_name>.<name>`, so `name` only
-needs to be unique within the submodel. When the host stores logs in a result set (today
-only the built-in COTS logs; the logs of attached submodels are returned by a run but not
-stored yet), it appends a scenario axis.
+needs to be unique within the submodel. When the host stores logs in a result set it
+appends a scenario axis.
 
 `dims` names each axis (e.g. `[:timesteps, :age_class, :locations]`); `labels` optionally
 maps a dim to its labels.
@@ -241,7 +250,12 @@ not copied: read-only by contract.
 Fields: `n_locs`, `n_groups`, `n_sizes`, `tf` (number of timesteps), `timeframe` (year of
 each timestep), `group_names` (functional group names, so submodels map groups by name and
 not by position), `habitable_area` (habitable area per location, absolute), `habitable_fraction`
-(habitable area as a fraction of each location's area), `connectivity`, `inputs`, `cache`.
+(habitable area as a fraction of each location's area), `connectivity`, `inputs`, `cache`,
+`streams` (the [`SubmodelStreams`](@ref) of this submodel in this scenario: keyed random
+numbers for every hook; the host sets it per scenario, before that it is a placeholder keyed
+by seed 0 and no name).
+
+The constructor without `streams` gives that placeholder.
 """
 struct SubmodelContext{I,C,M<:AbstractMatrix{Float64}}
     n_locs::Int
@@ -255,6 +269,20 @@ struct SubmodelContext{I,C,M<:AbstractMatrix{Float64}}
     connectivity::M
     inputs::I
     cache::C
+    streams::SubmodelStreams
+end
+
+function SubmodelContext(
+    n_locs::Int, n_groups::Int, n_sizes::Int, tf::Int, timeframe::Vector{Int},
+    group_names::Vector{Symbol}, habitable_area::Vector{Float64},
+    habitable_fraction::Vector{Float64}, connectivity::AbstractMatrix{Float64}, inputs,
+    cache
+)::SubmodelContext
+    return SubmodelContext(
+        n_locs, n_groups, n_sizes, tf, timeframe, group_names, habitable_area,
+        habitable_fraction, connectivity, inputs, cache,
+        SubmodelStreams(UInt64(0), UInt64(0))
+    )
 end
 
 """
@@ -265,7 +293,21 @@ Copy of `ctx` with `cache` set (type parameter `C` follows).
 function with_cache(ctx::SubmodelContext, cache)
     return SubmodelContext(
         ctx.n_locs, ctx.n_groups, ctx.n_sizes, ctx.tf, ctx.timeframe, ctx.group_names,
-        ctx.habitable_area, ctx.habitable_fraction, ctx.connectivity, ctx.inputs, cache
+        ctx.habitable_area, ctx.habitable_fraction, ctx.connectivity, ctx.inputs, cache,
+        ctx.streams
+    )
+end
+
+"""
+    with_streams(ctx::SubmodelContext, streams::SubmodelStreams)::SubmodelContext
+
+Copy of `ctx` with `streams` set. Called by the host once per scenario.
+"""
+function with_streams(ctx::SubmodelContext, streams::SubmodelStreams)::SubmodelContext
+    return SubmodelContext(
+        ctx.n_locs, ctx.n_groups, ctx.n_sizes, ctx.tf, ctx.timeframe, ctx.group_names,
+        ctx.habitable_area, ctx.habitable_fraction, ctx.connectivity, ctx.inputs, ctx.cache,
+        streams
     )
 end
 
@@ -306,7 +348,7 @@ Name of the submodel. It identifies the submodel in messages and provenance reco
 names the group of its logs: `submodel_logs.<name>` among the results of a run and
 `rs.logs.<name>` in a result set. It must be a `Symbol` that is a valid identifier, unique
 among the submodels attached to a domain (define it per instance to attach two instances
-of one type), and not `core`, `cots` or the name of a core log array; the host checks this
+of one type), and not `core` or the name of a core log array; the host checks this
 when the submodel is attached. Default: the type name.
 """
 submodel_name(sm::Submodel)::Symbol = nameof(typeof(sm))
@@ -358,8 +400,9 @@ validate(::Submodel, inputs, scenarios)::Nothing = nothing
 """
     prepare(sm::Submodel, ctx::SubmodelContext)
 
-Called once per run (after [`validate`](@ref)) with a context whose `cache` is `nothing`.
-Returns a cache (stored as `ctx.cache`) that is **shared read-only** by all scenarios and
+Called once per run (after [`validate`](@ref)) with a context whose `cache` is `nothing` and
+whose `streams` is a placeholder that is the same for every submodel and scenario: do not draw
+from it. Returns a cache (stored as `ctx.cache`) that is **shared read-only** by all scenarios and
 threads, e.g. a sparse connectivity matrix. Default: `nothing`.
 """
 prepare(::Submodel, ::SubmodelContext) = nothing
@@ -386,8 +429,13 @@ end
 
 Called once per scenario. Returns the mutable per-scenario state handed to
 [`step!`](@ref) and [`record!`](@ref). Return a concretely typed value. `params` holds the
-submodel's declared parameters by name. `rng` is a random stream dedicated to this
-submodel in this scenario, derived from the scenario rng_seed. Default: `nothing`.
+submodel's declared parameters by name. `rng` is `stream_rng(ctx.streams, 0)`: a random
+stream dedicated to this submodel in this scenario, keyed by the scenario rng_seed and the
+[`submodel_name`](@ref), so it does not change when other submodels are attached. Its
+sequence is seeded from the address `(0, 0, 0)` of `ctx.streams`, so if you also draw with
+`unit_uniform(ctx.streams, 0, ...)` in `init_state`, use a location or other index of at least
+1 as the second index. For draws during the run use `ctx.streams` in [`step!`](@ref) (see
+[`SubmodelStreams`](@ref)). Default: `nothing`.
 """
 init_state(::Submodel, ::SubmodelContext, ::NamedTuple, ::AbstractRNG) = nothing
 
@@ -400,6 +448,11 @@ Advance the submodel for one timestep at `phase` (only called for phases in
 (decrease only at [`AfterDisturbances`](@ref)); must not mutate anything else, including
 `ctx`. The order in which submodels are stepped within a phase is up to the host and
 can affect results: do not rely on it. Default: no-op.
+
+Random numbers: draw from `ctx.streams` (for example `unit_uniform(ctx.streams, tstep, loc)`)
+instead of a generator of your own or a shared sequential one. Draws keyed by `tstep` and what
+they are for do not depend on the order of hooks, threads or other submodels, so scenarios
+can be compared pairwise.
 """
 function step!(
     ::Submodel, ::Phase, state, ::SubmodelContext, ::CoralStepView, tstep::Int, year::Int

@@ -3,12 +3,13 @@
 Contracts between the [ADRIA.jl](https://github.com/open-AIMS/ADRIA.jl) run loop and optional
 submodels (models that run alongside the coral model).
 
-This package contains contracts only: an abstract `Submodel`, `Phase` types, hook functions
+This package contains the contracts: an abstract `Submodel`, `Phase` types, hook functions
 with no-op defaults (`init_state`, `step!`, `record!`, `log_specs`, `validate`, `prepare`,
 `load_inputs`, `parameters`), and small concrete types
-(`ParamSpec`, `LogSpec`, `DomainInfo`, `SubmodelContext`, `CoralStepView`). It has no ADRIA
-types, no model code and no simulation loop, so model packages can depend on it without
-depending on ADRIA.
+(`ParamSpec`, `LogSpec`, `DomainInfo`, `SubmodelContext`, `CoralStepView`, `SubmodelStreams`),
+plus the counter-based random streams (Philox4x64-10) that the host and submodels share. It has
+no ADRIA types, no model code and no simulation loop, so model packages can depend on it
+without depending on ADRIA.
 
 ADRIA depends on this package and calls the hooks at fixed points of a scenario run. See the
 docstrings of `ADRIAinterfaces` and of each hook for the call order and mutation rules.
@@ -51,7 +52,7 @@ step!(sm, phase, state, ctx, view, tstep, year)::Nothing
 | `sm` | Your submodel instance. Immutable configuration; dispatch on its type. |
 | `phase` | The point in the yearly cycle being run. Currently only `AfterDisturbances()`: after the core model's bleaching and cyclone mortality, before survival is propagated to the coral groups. `step!` is called only for the phases listed in `phases(sm)`. |
 | `state` | Whatever your `init_state` returned for this scenario. Mutable, yours alone, and the place for anything that changes during a run. |
-| `ctx` | `SubmodelContext`, built once per scenario and **read-only**: `n_locs`, `n_groups`, `n_sizes`, `tf` (number of timesteps), `timeframe` (year of each timestep), `group_names` (map groups by name, not position), `habitable_area` (absolute, per location), `habitable_fraction` (of each location's area), `connectivity` (`n_locs x n_locs`, source locations in rows, sink locations in columns, not normalised to probabilities), `inputs` (what your `load_inputs` returned) and `cache` (what your `prepare` returned; shared by all scenarios and threads). |
+| `ctx` | `SubmodelContext`, built once per scenario and **read-only**: `n_locs`, `n_groups`, `n_sizes`, `tf` (number of timesteps), `timeframe` (year of each timestep), `group_names` (map groups by name, not position), `habitable_area` (absolute, per location), `habitable_fraction` (of each location's area), `connectivity` (`n_locs x n_locs`, source locations in rows, sink locations in columns, not normalised to probabilities), `inputs` (what your `load_inputs` returned), `cache` (what your `prepare` returned; shared by all scenarios and threads) and `streams` (`SubmodelStreams`, your keyed random numbers; see Random numbers). |
 | `view` | `CoralStepView`, your window on the coral model. Read it with `cover(view)`, `dhw(view)` and `habitable_area(view)`. |
 | `tstep` | Index of the current timestep, `1:ctx.tf`. The run loop starts stepping at timestep 2. |
 | `year` | Calendar year of this timestep, i.e. `ctx.timeframe[tstep]`. |
@@ -66,8 +67,30 @@ What `view` gives you:
 - `dhw(view)`: degree heating weeks of this timestep, per location. Read-only.
 - `habitable_area(view)`: habitable area per location, absolute. Read-only.
 
-Do not mutate anything else, including `ctx`. `init_state` receives a random
-stream dedicated to the submodel, derived from the scenario rng_seed.
+Do not mutate anything else, including `ctx`.
+
+### Random numbers
+
+`ctx.streams` (a `SubmodelStreams`) holds the submodel's keyed random numbers for the
+scenario. Every draw is addressed by indices, normally the timestep first and then what the
+draw is for (location, group, ...), so it does not depend on how many other draws were made,
+on the order of hooks or threads, or on which other submodels are attached:
+
+- `unit_uniform(ctx.streams, tstep, loc)`: a uniform number in (0, 1), identical on every
+  Julia version. Use it to pick or rank items, for example the `n` smallest of one uniform per
+  location to choose `n` locations at random.
+- `stream_rng(ctx.streams, tstep, loc)`: a generator for that address. Raw `rand(rng)` floats
+  are stable across Julia versions, but `randperm`, `shuffle` and some range samplers are not.
+
+The streams are keyed by the scenario `rng_seed` and the `submodel_name`, so a counterfactual and
+an intervention scenario with the same environment get the same draws, and attaching or
+reordering other submodels does not change yours. `init_state` receives
+`stream_rng(ctx.streams, 0)`, seeded from the address `(0, 0, 0)`, so in `init_state` draw
+with `unit_uniform` only at addresses with a second index of at least 1 (for example a
+location). In `step!` use `tstep` as the first index (never 0), and give each purpose its
+own index (for example a fixed third index), or two draws will repeat each other. Do not draw from a
+shared sequential generator (`Random.default_rng()` or one of your own) inside `step!`: one
+extra draw would shift every later one.
 
 ### Order of submodels
 
@@ -75,10 +98,9 @@ Within a phase, submodels are stepped one after another, and each sees the cover
 the ones before it (and the host's own disturbances). **The order submodels run in can
 therefore change results**, for example when two submodels both reduce cover, or when one
 reads cover that another has reduced. Do not assume your submodel runs first or last, or
-that it runs at a fixed position relative to any other submodel, COTS included. Today the
-order is: the built-in COTS submodel (if on), then the others in the order they were
-attached, but this is an implementation detail of the host and will change as COTS moves
-out of ADRIA. `record!` is called for every attached submodel after all `step!` calls of the
+that it runs at a fixed position relative to any other submodel, COTS included. Today
+submodels run in the order they were attached, but this is an implementation detail of the
+host. `record!` is called for every attached submodel after all `step!` calls of the
 timestep, so it sees the cover after all submodels have stepped.
 
 ### Other hooks

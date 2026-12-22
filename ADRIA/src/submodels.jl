@@ -508,7 +508,8 @@ end
 """
     _init_submodels(domain, param_set, factor_names, caches, rng_seed)::Tuple
 
-Per scenario: for each attached submodel, build its context, allocate its logs and call
+Per scenario: for each attached submodel, build its context (with its keyed random streams,
+keyed by the scenario `rng_seed` and the submodel name), allocate its logs and call
 `init_state`. Returns a tuple of slots (empty when no submodel is attached).
 """
 function _init_submodels(
@@ -518,13 +519,16 @@ function _init_submodels(
     slots = []
     for (i, a) in enumerate(subs)
         params = _submodel_params(a.model, param_set, factor_names)
-        ctx = ADRIAinterfaces.with_cache(_submodel_context(domain, a), caches[i])
+        streams = ADRIAinterfaces.SubmodelStreams(
+            rng_seed, ADRIAinterfaces.submodel_name(a.model)
+        )
+        ctx = ADRIAinterfaces.with_streams(
+            ADRIAinterfaces.with_cache(_submodel_context(domain, a), caches[i]), streams
+        )
         specs = ADRIAinterfaces.log_specs(a.model, ctx)
         _check_unique_log_names(ADRIAinterfaces.submodel_name(a.model), specs)
         bufs = ADRIAinterfaces.alloc_logs(specs)
-        state = ADRIAinterfaces.init_state(
-            a.model, ctx, params, stream_rng(rng_seed, STREAM_SUBMODEL, i)
-        )
+        state = ADRIAinterfaces.init_state(a.model, ctx, params, stream_rng(streams, 0))
         push!(slots, _SubmodelSlot(a.model, ctx, state, bufs))
     end
 
@@ -731,7 +735,7 @@ function _provenance_record(domain::Domain)::Dict{String,Any}
     return Dict{String,Any}(
         "adria_version" => "v" * string(pkgversion(@__MODULE__)),
         "julia_version" => string(VERSION),
-        "interface_version" => string(ADRIAinterfaces.SUBMODEL_INTERFACE_VERSION),
+        "interface_version" => string(ADRIAinterfaces.interface_version()),
         "models" => models,
         "overrides" =>
             Dict{String,Any}[o for a in attached_submodels(domain) for o in a.overrides]
