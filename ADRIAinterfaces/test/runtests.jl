@@ -127,9 +127,9 @@ end
 
             # Any integer seed type works; a negative seed or index is rejected
             @test SubmodelStreams(42, :cots) == SubmodelStreams(UInt64(42), :cots)
-            @test_throws InexactError SubmodelStreams(-1, :cots)
-            @test_throws InexactError unit_uniform(s, -1)
-            @test_throws InexactError stream_rng(s, 0, -1)
+            @test_throws DomainError SubmodelStreams(-1, :cots)
+            @test_throws DomainError unit_uniform(s, -1)
+            @test_throws DomainError stream_rng(s, 0, -1)
         end
 
         @testset "draws are keyed, not sequential" begin

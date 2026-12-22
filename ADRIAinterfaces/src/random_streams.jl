@@ -23,6 +23,17 @@ about 2^-63.
 const STREAM_SUBMODEL = UInt64(3)
 
 """
+    _nonneg_uint64(x::Integer, name::Symbol)::UInt64
+
+Convert `x` to a `UInt64`, throwing a `DomainError` that names the argument `name` if `x` is
+negative.
+"""
+@inline function _nonneg_uint64(x::Integer, name::Symbol)::UInt64
+    x < 0 && throw(DomainError(x, "`$name` must be non-negative"))
+    return UInt64(x)
+end
+
+"""
     philox_words(
         rng_seed::UInt64, stream::UInt64, i::Integer, j::Integer, k::Integer
     )::NTuple{4,UInt64}
@@ -36,14 +47,15 @@ two scenarios with the same `rng_seed` get the same words for the same indices.
 - `stream`: which supply of numbers to draw from, second half of the key.
 - `i`, `j`, `k`: non-negative indices that identify the draw within the stream (for example
   timestep, coral group and location), the first three counter words. The fourth is
-  `COUNTER_PAD`. A negative index throws an `InexactError`.
+  `COUNTER_PAD`. A negative index throws a `DomainError`.
 """
 @inline function philox_words(
     rng_seed::UInt64, stream::UInt64, i::Integer, j::Integer, k::Integer
 )::NTuple{4,UInt64}
-    return philox(
-        (rng_seed, stream), (UInt64(i), UInt64(j), UInt64(k), COUNTER_PAD), PHILOX_ROUNDS
+    counter = (
+        _nonneg_uint64(i, :i), _nonneg_uint64(j, :j), _nonneg_uint64(k, :k), COUNTER_PAD
     )
+    return philox((rng_seed, stream), counter, PHILOX_ROUNDS)
 end
 
 """
@@ -136,7 +148,7 @@ scenario with the same environment get the same draws. Submodels with different 
 different draws, because the stream id is a 64-bit hash of the (unique) submodel name.
 
 Fields: `rng_seed` (seed of the scenario) and `stream` (the [`submodel_stream_id`](@ref)).
-A negative `rng_seed` throws an `InexactError`.
+A negative `rng_seed` throws a `DomainError`.
 """
 struct SubmodelStreams
     rng_seed::UInt64
@@ -144,7 +156,7 @@ struct SubmodelStreams
 end
 
 function SubmodelStreams(rng_seed::Integer, name::Symbol)::SubmodelStreams
-    return SubmodelStreams(UInt64(rng_seed), submodel_stream_id(name))
+    return SubmodelStreams(_nonneg_uint64(rng_seed, :rng_seed), submodel_stream_id(name))
 end
 
 """
