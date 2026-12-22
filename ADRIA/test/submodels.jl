@@ -587,6 +587,12 @@ end
         @test ab[:sm_b] == only_b[:sm_b]
         @test ab[:sm_a] != ab[:sm_b]
 
+        # init_state receives exactly the stream of its own address (0, 0, 0)
+        expected = rand(
+            ADRIAinterfaces.stream_rng(ADRIAinterfaces.SubmodelStreams(5, :sm_a), 0), UInt64
+        )
+        @test ab[:sm_a][1] == expected
+
         # The scenario seed does
         other = draws([:sm_a, :sm_b], UInt64(6))
         @test other[:sm_a][1] != ab[:sm_a][1] && other[:sm_a][2] != ab[:sm_a][2]

@@ -77,8 +77,9 @@ COTS act after the year's bleaching and cyclone mortality:
    outbreaks outside the domain (`cots_external_outbreak_production`).
 
 Populations start from COTSMod's default (a random 25% of locations hold 0.1 adults per
-hectare) unless the data package supplies starting densities. The default draw uses the
-scenario's own random number generator, so it is reproducible.
+hectare) unless the data package supplies starting densities. The locations are the 25% with
+the smallest keyed uniform of the COTS stream (see Random seeds), so they are reproducible and
+the same on every Julia version.
 
 ## Factors
 
@@ -117,11 +118,16 @@ submodels are left out of the hash, so attaching COTS does not change a scenario
 
 Submodels draw random numbers from keyed streams (`ctx.streams` in ADRIAinterfaces) that follow
 the scenario's rng_seed and the submodel's name, so they do not depend on the order in which
-submodels are attached or on the Julia version. COTS uses its stream to choose the locations that
-start with COTS and, in larval connectivity mode 2, the annual matrix of each year. A
-counterfactual and its interventions therefore share them, and replicates made with
-`ADRIA_RNG_SEED` also vary the connectivity history. The history is not a factor of its own, so a
-sensitivity analysis counts its variation as residual noise.
+submodels are attached. Draws made with `unit_uniform`, as COTS's are, also do not depend on the
+Julia version. COTS uses its stream to choose the locations that start with COTS and, in larval
+connectivity mode 2, the annual matrix of each year. A counterfactual and its interventions
+therefore share them, and replicates made with `ADRIA_RNG_SEED` also vary the connectivity
+history.
+
+The history is not a factor of its own. It is a fixed function of the rng_seed, which is a hash
+of the environmental and ecological factors, so a variance-based sensitivity analysis attributes
+its variation to those factors (mostly as interaction effects). To separate it, repeat the sample
+with several `ADRIA_RNG_SEED` values.
 
 ## Outputs
 

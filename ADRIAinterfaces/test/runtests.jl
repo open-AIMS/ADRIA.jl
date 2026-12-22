@@ -122,8 +122,14 @@ end
         @testset "stream ids depend on the name only" begin
             @test id(:cots) == id(:cots)
             @test length(unique(id.([:cots, :COTS, :other, :a, :b]))) == 5
-            @test id(:cots) != ADRIAinterfaces.STREAM_SUBMODEL
+            @test !(id(:cots) in (UInt64(0), UInt64(1), UInt64(2)))
             @test SubmodelStreams(UInt64(1), :cots).stream == id(:cots)
+
+            # Any integer seed type works; a negative seed or index is rejected
+            @test SubmodelStreams(42, :cots) == SubmodelStreams(UInt64(42), :cots)
+            @test_throws InexactError SubmodelStreams(-1, :cots)
+            @test_throws InexactError unit_uniform(s, -1)
+            @test_throws InexactError stream_rng(s, 0, -1)
         end
 
         @testset "draws are keyed, not sequential" begin
@@ -154,9 +160,12 @@ end
             @test ctx2.streams === s
             @test with_cache(ctx2, [1.0]).streams === s
             @test ctx2.n_locs == ctx.n_locs && ctx2.cache === ctx.cache
+            @test typeof(ctx2) == typeof(ctx)
+            @test ctx2.inputs === ctx.inputs && ctx2.connectivity === ctx.connectivity
+            @test with_cache(ctx2, [1.0]).connectivity === ctx.connectivity
         end
 
-        @testset "hooks draw from the streams" begin
+        @testset "keyed draws do not depend on evaluation order" begin
             ctx = with_streams(make_ctx(), s)
             u1 = [unit_uniform(ctx.streams, t, l) for t in 1:5, l in 1:4]
             u2 = [unit_uniform(ctx.streams, t, l) for l in 1:4, t in 1:5]
@@ -165,6 +174,12 @@ end
     end
 
     @testset "type stability and allocations" begin
+        s = SubmodelStreams(UInt64(42), :cots)
+        @inferred unit_uniform(s, 3, 2)
+        @inferred stream_rng(s, 3, 2)
+        unit_uniform(s, 3, 2)
+        @test (@allocated unit_uniform(s, 3, 2)) == 0
+
         sm = ShrinkMock(0.01)
         ctx = make_ctx()
         bufs = alloc_logs(log_specs(sm, ctx))
