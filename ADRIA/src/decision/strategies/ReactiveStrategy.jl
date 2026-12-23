@@ -71,7 +71,7 @@ If revisit_cadence > 0, excludes locations deployed within the cadence period.
 - `timestep`: Current simulation timestep
 - `state`: NamedTuple containing data for target locations only:
     - `current_cover::Vector{Float64}`: Current coral cover at each target location
-    - `recent_cover_losses::Matrix{Float64}`: Cover losses [timestep × target_location]
+    - `recent_cover_losses::AbstractVector{Float64}`: Proportional cover loss at each target location, from the response-delayed timestep
     - `last_deployment::Vector{Int64}`: Timestep of most recent deployment (0 if never), only required if revisit_cadence > 0
 
 # Returns
