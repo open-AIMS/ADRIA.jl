@@ -441,7 +441,7 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
         current_loc_cover, dhw_projection, leftover_space_m²,
 
         # Intervention tracking
-        recent_cover_losses, log_location_ranks, iv_CAq_last_deployment
+        recent_cover_losses, log_location_ranks
     ) = ivs
 
     # Fog location selection
@@ -452,7 +452,7 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
                 (
                     current_cover=current_loc_cover,
                     recent_cover_losses=recent_cover_losses,
-                    last_deployment=iv_CAq_last_deployment
+                    last_deployment=last_Fog_deployment
                 )
             )
         else
@@ -693,7 +693,7 @@ function _apply_coral_aquaculture!(
         CAq_strategy, CAq_pref, CAq_decision_mat, min_iv_locs, depth_criteria,
 
         # Deployment settings and tracking
-        CAq_volume, CAq_devices_per_m2, YCAq,
+        CAq_volume, CAq_devices_per_m2, iv_CAq_last_deployment, YCAq,
 
         # Colony sizes and areas
         colony_areas, _CAq_size_groups, vec_abs_k,
@@ -709,7 +709,7 @@ function _apply_coral_aquaculture!(
         current_loc_cover, dhw_projection, leftover_space_m²,
 
         # Intervention tracking
-        recent_cover_losses, log_location_ranks, iv_CAq_last_deployment
+        recent_cover_losses, log_location_ranks
     ) = ivs
 
     # Coral aquaculture location selection
