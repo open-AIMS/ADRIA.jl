@@ -68,7 +68,7 @@ Checks, by `id`:
   with a note, because the host does not require it.
 - `:log_specs`: unique names, no negative sizes. Called with the prepared context and,
   as the host does when it sets up the result store, with no cache: both must give the
-  same names, dimensions and sizes.
+  same specs.
 - `:phases`: a tuple of distinct [`Phase`](@ref)s.
 - `:validate`: returns `nothing` and leaves `scenarios` unchanged.
 - `:prepare`: gives equal results on two calls (see [`prepare`](@ref)) and leaves
@@ -288,6 +288,7 @@ end
 Structural equality: arrays, dicts and the fields of structs are compared recursively and
 numbers by `isequal`, with pairs already being compared remembered so that cyclic
 structures end. Used instead of `==`, which most state and input types do not define.
+Locks and dictionaries keyed by mutable objects can compare unequal to their own copy.
 """
 _same(a, b)::Bool = _same(a, b, Set{Tuple{UInt,UInt}}())
 

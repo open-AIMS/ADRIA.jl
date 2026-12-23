@@ -13,7 +13,7 @@ export StreamShrink, GlobalRandMock, AllocMock, NonConcreteMock
 export NoStepMock, ScenarioMutator, DupLogMock, ParamClashMock, CoreNamed, ThrowingMock
 export ParamShrink, UnseededMock, NondetPrepare, InputsMutator, ConnMutator
 export NonNothingStep, NaNMock, DupPhases, NameThrows, ValidateMutator
-export CacheLogs, NegSize, CacheMutator, RegexInputs
+export CacheLogs, NegSize, CacheMutator, RegexCache
 
 """Shrinks cover by a keyed random fraction and logs the mean cover."""
 struct StreamShrink <: Submodel end
@@ -259,10 +259,10 @@ function step!(
     return nothing
 end
 
-"""Holds a regular expression in `prepare`, which must compare equal to itself."""
-struct RegexInputs <: Submodel end
-submodel_name(::RegexInputs) = :regex_inputs
-prepare(::RegexInputs, ::SubmodelContext) = (; pattern=r"a+")
+"""Caches a regular expression, which must compare equal to its own copy."""
+struct RegexCache <: Submodel end
+submodel_name(::RegexCache) = :regex_inputs
+prepare(::RegexCache, ::SubmodelContext) = (; pattern=r"a+")
 
 end # module
 
@@ -317,7 +317,7 @@ _passed(rs, id::Symbol) = any(r -> r.id === id && r.passed, rs)
         @test ids(CacheLogs()) == Set([:log_specs])
         @test :log_specs in ids(NegSize())
         @test :immutable_context in ids(CacheMutator())
-        @test isempty(ids(RegexInputs()))
+        @test isempty(ids(RegexCache()))
         @test :init_state in ids(ThrowingMock())
 
         ictx = make_ctx(; n_locs=4, tf=8, inputs=[1.0])
