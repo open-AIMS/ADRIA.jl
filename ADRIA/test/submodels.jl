@@ -480,6 +480,22 @@ end
             sum(_rel_cover(base))
     end
 
+    @testset "submodel_context gives the context of an attached model" begin
+        d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
+        m = ShrinkMock(0.1)
+        @test_throws ArgumentError ADRIA.submodel_context(d2, m)
+        ADRIA.attach!(d2, m)
+        ctx = ADRIA.submodel_context(d2, m)
+        @test ctx isa ADRIAinterfaces.SubmodelContext
+        @test ctx.cache === nothing && ctx.inputs isa NamedTuple
+        @test ctx.n_locs == length(d2.loc_ids)
+        @test_throws ArgumentError ADRIA.submodel_context(d2, ShrinkMock(0.2))
+
+        # The context works with the contract suite
+        results = ADRIAinterfaces.contract_results(m; ctx)
+        @test all(r -> r.passed, results)
+    end
+
     @testset "the context carries the domain's connectivity matrix" begin
         d2 = ADRIA.load_domain(TEST_DOMAIN_PATH, "45")
         m = ConnMock()
