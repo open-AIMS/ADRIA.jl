@@ -4,10 +4,11 @@ Stream of the random (unguided) site selection. The generator for one selection 
 of `SELECTION_FOG`, `SELECTION_LVM` or `SELECTION_CAQ` and `share` is the index of the
 target-location share being filled (0 for fog, which has none).
 
-Every draw is a pure function of `(rng_seed, stream, indices)`. Changing this id or the key
-layout changes all results.
+Every draw is a pure function of `(rng_seed, stream, indices)`. The id is derived from the
+name `:selection`, so renaming the stream, like changing the key layout, changes all
+results.
 """
-const STREAM_SELECTION = UInt64(2)
+const STREAM_SELECTION = core_stream_id(:selection)
 
 "Second index of `STREAM_SELECTION` for the fogging site selection."
 const SELECTION_FOG = 1

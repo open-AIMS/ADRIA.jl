@@ -41,7 +41,8 @@ export load_inputs, parameters, submodel_name
 export cover, dhw, habitable_area, with_cache, with_streams, alloc_logs
 export SubmodelStreams, stream_rng, unit_uniform
 
-public interface_version, philox_words, unit_open, factor_hash, submodel_stream_id
+public interface_version, philox_words, unit_open, factor_hash
+public submodel_stream_id, core_stream_id
 
 """
     interface_version()::VersionNumber

@@ -195,10 +195,11 @@ timestep is
 on (0, 1) that is passed through the inverse Poisson CDF, so a counterfactual and its
 intervention scenarios get paired counts wherever their mean settler density agrees.
 
-Every draw is a pure function of `(rng_seed, stream, indices)`. Changing this id or the key
-layout changes all results.
+Every draw is a pure function of `(rng_seed, stream, indices)`. The id is derived from the
+name `:recruitment`, so renaming the stream, like changing the key layout, changes all
+results.
 """
-const STREAM_RECRUITMENT = UInt64(1)
+const STREAM_RECRUITMENT = core_stream_id(:recruitment)
 
 """
     recruitment_rate(larval_pool::AbstractArray{T,2}, A::AbstractArray{T}; α=2.5, β=5000.0, rng_seed::UInt64, tstep::Int)

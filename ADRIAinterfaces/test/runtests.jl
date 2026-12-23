@@ -124,10 +124,24 @@ end
         @test unit_uniform(s, 0) == 0.24760024099071487
         @test rand(stream_rng(s, 0), UInt64) == 0x0c08e9b4bac1b76b
 
+        @testset "core stream ids" begin
+            core(name::Symbol) = ADRIAinterfaces.core_stream_id(name)
+
+            # Golden values: a change here changes every core draw for a given seed
+            @test core(:recruitment) == 0x6772c149302fb5c0
+            @test core(:selection) == 0x5b8c366ceefaedb4
+
+            # Same name, different salt: a core stream never equals a submodel stream
+            for n in (:recruitment, :selection, :cots)
+                @test core(n) != id(n)
+            end
+            @test core(:recruitment) != core(:selection)
+        end
+
         @testset "stream ids depend on the name only" begin
             @test id(:cots) == id(:cots)
             @test length(unique(id.([:cots, :COTS, :other, :a, :b]))) == 5
-            @test !(id(:cots) in (UInt64(0), UInt64(1), UInt64(2)))
+            @test id(:cots) != ADRIAinterfaces.core_stream_id(:cots)
             @test SubmodelStreams(UInt64(1), :cots).stream == id(:cots)
 
             # Any integer seed type works; a negative seed or index is rejected

@@ -54,10 +54,14 @@ end
         )
     end
 
-    @testset "submodel streams never coincide with the core streams" begin
+    @testset "core stream ids come from their names" begin
+        core = ADRIA.ADRIAinterfaces.core_stream_id
+        @test ADRIA.STREAM_RECRUITMENT == core(:recruitment) == 0x6772c149302fb5c0
+        @test ADRIA.STREAM_SELECTION == core(:selection) == 0x5b8c366ceefaedb4
+
         ids = [
             ADRIA.ADRIAinterfaces.submodel_stream_id(n) for
-            n in (:cots, :a, :b, :shrink_mock, :other)
+            n in (:cots, :recruitment, :selection, :a, :b, :shrink_mock, :other)
         ]
         @test all(!in((ADRIA.STREAM_RECRUITMENT, ADRIA.STREAM_SELECTION)), ids)
     end
