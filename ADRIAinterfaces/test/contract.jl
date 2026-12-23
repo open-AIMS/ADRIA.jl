@@ -6,10 +6,13 @@ module ContractMocks
 using ADRIAinterfaces
 using Random
 import ADRIAinterfaces:
-    phases, step!, record!, init_state, log_specs, parameters, validate, submodel_name
+    phases, step!, record!, init_state, log_specs, parameters, validate, submodel_name,
+    prepare
 
 export StreamShrink, GlobalRandMock, AllocMock, NonConcreteMock
 export NoStepMock, ScenarioMutator, DupLogMock, ParamClashMock, CoreNamed, ThrowingMock
+export ParamShrink, UnseededMock, NondetPrepare, InputsMutator, ConnMutator
+export NonNothingStep, NaNMock, DupPhases, NameThrows
 
 """Shrinks cover by a keyed random fraction and logs the mean cover."""
 struct StreamShrink <: Submodel end
@@ -120,12 +123,113 @@ submodel_name(::ThrowingMock) = :throwing
 init_state(::ThrowingMock, ::SubmodelContext, ::NamedTuple, ::AbstractRNG) =
     throw(ArgumentError("broken"))
 
+"""Parametric in the type of its fraction, with a method for `ParamShrink{T}`."""
+struct ParamShrink{T<:Real} <: Submodel
+    frac::T
+end
+phases(::ParamShrink) = (AfterDisturbances(),)
+submodel_name(::ParamShrink) = :param_shrink
+function step!(
+    sm::ParamShrink{T}, ::AfterDisturbances, ::Nothing, ::SubmodelContext,
+    view::CoralStepView, tstep::Int, year::Int
+)::Nothing where {T}
+    cover(view) .*= (1.0 - Float64(sm.frac))
+    return nothing
+end
+
+"""Draws from a generator it seeds from entropy."""
+struct UnseededMock <: Submodel end
+phases(::UnseededMock) = (AfterDisturbances(),)
+submodel_name(::UnseededMock) = :unseeded
+log_specs(::UnseededMock, ctx::SubmodelContext) = [LogSpec(:x, [:timesteps], [ctx.tf])]
+init_state(::UnseededMock, ::SubmodelContext, ::NamedTuple, ::AbstractRNG) = Ref(0.0)
+function step!(
+    ::UnseededMock, ::AfterDisturbances, state::Base.RefValue{Float64},
+    ::SubmodelContext, ::CoralStepView, tstep::Int, year::Int
+)::Nothing
+    state[] = rand(Random.Xoshiro())
+    return nothing
+end
+function record!(
+    ::UnseededMock, bufs::NamedTuple, state::Base.RefValue{Float64}, t::Int
+)::Nothing
+    bufs.x[t] = state[]
+    return nothing
+end
+
+"""A cache that differs on every call."""
+struct NondetPrepare <: Submodel end
+submodel_name(::NondetPrepare) = :nondet_prepare
+prepare(::NondetPrepare, ::SubmodelContext) = rand()
+
+"""Writes to `ctx.inputs` in `step!`."""
+struct InputsMutator <: Submodel end
+phases(::InputsMutator) = (AfterDisturbances(),)
+submodel_name(::InputsMutator) = :inputs_mutator
+function step!(
+    ::InputsMutator, ::AfterDisturbances, ::Nothing, ctx::SubmodelContext,
+    ::CoralStepView, tstep::Int, year::Int
+)::Nothing
+    ctx.inputs[1] += 1.0
+    return nothing
+end
+
+"""Writes to the connectivity matrix shared with the host."""
+struct ConnMutator <: Submodel end
+phases(::ConnMutator) = (AfterDisturbances(),)
+submodel_name(::ConnMutator) = :conn_mutator
+function step!(
+    ::ConnMutator, ::AfterDisturbances, ::Nothing, ctx::SubmodelContext,
+    ::CoralStepView, tstep::Int, year::Int
+)
+    ctx.connectivity[1, 1] += 1.0
+    return nothing
+end
+
+"""`step!` returns a value instead of `nothing`."""
+struct NonNothingStep <: Submodel end
+phases(::NonNothingStep) = (AfterDisturbances(),)
+submodel_name(::NonNothingStep) = :non_nothing
+function step!(
+    ::NonNothingStep, ::AfterDisturbances, ::Nothing, ::SubmodelContext,
+    ::CoralStepView, tstep::Int, year::Int
+)
+    return 1
+end
+
+"""Sets a cover cell to NaN."""
+struct NaNMock <: Submodel end
+phases(::NaNMock) = (AfterDisturbances(),)
+submodel_name(::NaNMock) = :nan_mock
+function step!(
+    ::NaNMock, ::AfterDisturbances, ::Nothing, ::SubmodelContext, view::CoralStepView,
+    tstep::Int, year::Int
+)::Nothing
+    cover(view)[1] = NaN
+    return nothing
+end
+
+"""Lists the same phase twice."""
+struct DupPhases <: Submodel end
+phases(::DupPhases) = (AfterDisturbances(), AfterDisturbances())
+submodel_name(::DupPhases) = :dup_phases
+function step!(
+    ::DupPhases, ::AfterDisturbances, ::Nothing, ::SubmodelContext, ::CoralStepView,
+    tstep::Int, year::Int
+)::Nothing
+    return nothing
+end
+
+"""`submodel_name` throws."""
+struct NameThrows <: Submodel end
+submodel_name(::NameThrows) = throw(ArgumentError("no name"))
+
 end # module
 
 using .ContractMocks
 
 function _failed(rs)
-    return Set(r.id for r in rs if !r.passed)
+    return Set(r.id for r in rs if !r.passed && !startswith(r.message, "skipped:"))
 end
 
 _passed(rs, id::Symbol) = any(r -> r.id === id && r.passed, rs)
@@ -151,19 +255,78 @@ _passed(rs, id::Symbol) = any(r -> r.id === id && r.passed, rs)
         @test r.passed && isempty(r.message)
     end
 
-    @testset "each fault fails its check" begin
-        @test :decrease_only in _failed(cr(GrowMock(1.1)))
-        @test :decrease_only in _failed(cr(FillMock(0.01)))
-        @test :global_rng in _failed(cr(GlobalRandMock()))
-        @test :allocations in _failed(cr(AllocMock(); allocations=true))
-        @test !(:allocations in _failed(cr(AllocMock())))
-        @test :init_state in _failed(cr(NonConcreteMock()))
-        @test :step_inference in _failed(cr(NoStepMock()))
-        @test :validate in _failed(cr(ScenarioMutator(); scenarios=[1, 2]))
-        @test :log_specs in _failed(cr(DupLogMock()))
-        @test :parameters in _failed(cr(ParamClashMock()))
-        @test :name in _failed(cr(CoreNamed()))
-        @test :init_state in _failed(cr(ThrowingMock()))
+    @testset "each fault fails exactly its check" begin
+        ids(sm; kw...) = _failed(cr(sm; kw...))
+        @test ids(GrowMock(1.1)) == Set([:decrease_only])
+        @test ids(FillMock(0.01)) == Set([:decrease_only])
+        @test ids(NaNMock()) == Set([:decrease_only])
+        @test ids(GlobalRandMock()) == Set([:reproducible, :global_rng])
+        @test ids(UnseededMock()) == Set([:reproducible, :global_rng])
+        @test ids(AllocMock(); allocations=true) == Set([:allocations])
+        @test isempty(ids(AllocMock()))
+        @test ids(NonConcreteMock()) == Set([:init_state])
+        @test ids(NoStepMock()) == Set([:step_inference])
+        @test ids(NonNothingStep()) == Set([:step_inference])
+        @test ids(ScenarioMutator(); scenarios=[1, 2]) == Set([:validate])
+        @test :log_specs in ids(DupLogMock())
+        @test ids(ParamClashMock()) == Set([:parameters])
+        @test ids(CoreNamed()) == Set([:name])
+        @test ids(NameThrows()) == Set([:name])
+        @test ids(NondetPrepare()) == Set([:prepare])
+        @test ids(DupPhases()) == Set([:phases])
+        @test :init_state in ids(ThrowingMock())
+
+        ictx = make_ctx(; n_locs=4, tf=8, inputs=[1.0])
+        @test _failed(contract_results(InputsMutator(); ctx=ictx)) ==
+            Set([:immutable_context])
+        @test _failed(contract_results(ConnMutator(); ctx=make_ctx(; tf=8))) ==
+            Set([:immutable_context])
+    end
+
+    @testset "failures say what they prevented" begin
+        rs = cr(NameThrows())
+        @test only(filter(r -> r.id === :name, rs)).message != ""
+        @test any(r -> r.id === :prepare && startswith(r.message, "skipped:"), rs)
+        @test !any(r -> r.id === :allocations, rs)
+        rs = cr(NameThrows(); allocations=true)
+        @test any(r -> r.id === :allocations && startswith(r.message, "skipped:"), rs)
+
+        rs = cr(NondetPrepare())
+        @test any(r -> r.id === :init_state && startswith(r.message, "skipped:"), rs)
+
+        rs = cr(ThrowingMock())
+        d = only(filter(r -> r.id === :decrease_only, rs))
+        @test !d.passed && occursin("broken", d.message)
+    end
+
+    @testset "parametric models and one-cell domains pass" begin
+        @test isempty(_failed(cr(ParamShrink(0.1))))
+        @test isempty(_failed(cr(ParamShrink(1 // 10))))
+        one = SubmodelContext(
+            3, 1, 1, 6, collect(2000:2005), [:a], fill(10.0, 3), fill(0.5, 3),
+            [Float64(i == j) for i in 1:3, j in 1:3], nothing, nothing
+        )
+        @test isempty(_failed(contract_results(ShrinkMock(0.1); ctx=one)))
+    end
+
+    @testset "unusable arguments are reported, not thrown" begin
+        short = make_ctx(; tf=1)
+        rs = contract_results(StreamShrink(); ctx=short)
+        @test _failed(rs) == Set([:setup]) &&
+            any(r -> startswith(r.message, "skipped:"), rs)
+        @test :setup in _failed(cr(StreamShrink(); cover=zeros(1, 1, 1)))
+        @test :setup in _failed(cr(StreamShrink(); dhw=zeros(1)))
+        @test :setup in _failed(cr(StreamShrink(); seed=-1))
+    end
+
+    @testset "calling test_contract without Test explains the extension" begin
+        e = try
+            test_contract(1)
+        catch err
+            err
+        end
+        @test e isa MethodError
+        @test occursin("run `using Test`", sprint(showerror, e))
     end
 
     @testset "a missing prefix is a note, not a failure" begin

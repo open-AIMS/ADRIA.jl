@@ -4,7 +4,7 @@ using ADRIAinterfaces
 using ADRIAinterfaces: Submodel, contract_results, submodel_name
 using Test
 
-function ADRIAinterfaces.test_contract(sm::Submodel; kwargs...)
+function ADRIAinterfaces.test_contract(sm::Submodel; kwargs...)::Nothing
     results = contract_results(sm; kwargs...)
     @testset "contract: $(submodel_name(sm))" begin
         for r in results

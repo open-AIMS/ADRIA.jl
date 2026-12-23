@@ -405,7 +405,8 @@ validate(::Submodel, inputs, scenarios)::Nothing = nothing
 Called once per run (after [`validate`](@ref)) with a context whose `cache` is `nothing` and
 whose `streams` is a placeholder that is the same for every submodel and scenario: do not draw
 from it. Returns a cache (stored as `ctx.cache`) that is **shared read-only** by all scenarios and
-threads, e.g. a sparse connectivity matrix. Default: `nothing`.
+threads, e.g. a sparse connectivity matrix. It must be deterministic: two calls with the
+same context give equal results (checked by the contract suite). Default: `nothing`.
 """
 prepare(::Submodel, ::SubmodelContext) = nothing
 
