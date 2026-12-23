@@ -125,8 +125,8 @@ function pathway_diversity(
     )
 
     Threads.@threads for idx_prob in eachindex(idx_option_scens)
-        idx_scen = idx_option_scens[idx_prob]
-        option_ts = decoded_ts[idx_scen]
+        option_scen = idx_option_scens[idx_prob]
+        option_ts = decoded_ts[option_scen]
         # Pathways that do nothing at any decision get probability 0. These scenarios remain in
         # idx_option_scens so _prefix_option_perf can still use them as counterfactual references.
         if any(option_ts[t] == :nothing for t in decision_times)
@@ -137,7 +137,7 @@ function pathway_diversity(
             # Options adopted before this decision (shared prefix); each candidate option's
             # performance is the pathway that keeps this prefix and then adopts that option.
             key_times = decision_times[decision_times .<= tstep]
-            prefix_prev = Tuple(decoded_ts[idx_scen][t] for t in key_times[1:(end - 1)])
+            prefix_prev = Tuple(decoded_ts[option_scen][t] for t in key_times[1:(end - 1)])
             option_perf = Dict{Symbol,YAXArray}(
                 o => perf_by_prefix[tstep][(prefix_prev..., o)]
                 for o in perf_options
@@ -145,7 +145,7 @@ function pathway_diversity(
             )
 
             decision_matrix = cached_decision_matrices[
-                timesteps=At(tstep), scenarios=At(idx_scen)
+                timesteps=At(tstep), scenarios=At(option_scen)
             ]
             probs[idx_prob] *= ADRIA.analysis.switching_probability(
                 option_ts[tstep - 1], decision_matrix, rs.loc_data, mcda_method, min_locs,
