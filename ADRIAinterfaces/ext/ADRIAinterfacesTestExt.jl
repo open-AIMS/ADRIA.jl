@@ -1,12 +1,13 @@
 module ADRIAinterfacesTestExt
 
 using ADRIAinterfaces
-using ADRIAinterfaces: Submodel, contract_results, submodel_name
+using ADRIAinterfaces: Submodel, contract_results, submodel_name, _safe
 using Test
 
 function ADRIAinterfaces.test_contract(sm::Submodel; kwargs...)::Nothing
     results = contract_results(sm; kwargs...)
-    @testset "contract: $(submodel_name(sm))" begin
+    title = _safe(() -> submodel_name(sm), nameof(typeof(sm)))
+    @testset "contract: $title" begin
         for r in results
             @testset "$(r.id)" begin
                 if !r.passed

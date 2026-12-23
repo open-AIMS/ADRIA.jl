@@ -13,6 +13,7 @@ export StreamShrink, GlobalRandMock, AllocMock, NonConcreteMock
 export NoStepMock, ScenarioMutator, DupLogMock, ParamClashMock, CoreNamed, ThrowingMock
 export ParamShrink, UnseededMock, NondetPrepare, InputsMutator, ConnMutator
 export NonNothingStep, NaNMock, DupPhases, NameThrows, ValidateMutator
+export CacheLogs, NegSize, CacheMutator, RegexInputs
 
 """Shrinks cover by a keyed random fraction and logs the mean cover."""
 struct StreamShrink <: Submodel end
@@ -232,6 +233,37 @@ end
 struct NameThrows <: Submodel end
 submodel_name(::NameThrows) = throw(ArgumentError("no name"))
 
+"""Sizes a log from the cache, which the host does not have when it sets up results."""
+struct CacheLogs <: Submodel end
+submodel_name(::CacheLogs) = :cache_logs
+prepare(::CacheLogs, ::SubmodelContext) = (; k=3)
+function log_specs(::CacheLogs, ctx::SubmodelContext)
+    return [LogSpec(:x, [:timesteps], [ctx.cache.k])]
+end
+
+"""A log with a negative size."""
+struct NegSize <: Submodel end
+submodel_name(::NegSize) = :neg_size
+log_specs(::NegSize, ::SubmodelContext) = [LogSpec(:x, [:timesteps], [-1])]
+
+"""Writes to its cache in `step!`."""
+struct CacheMutator <: Submodel end
+phases(::CacheMutator) = (AfterDisturbances(),)
+submodel_name(::CacheMutator) = :cache_mutator
+prepare(::CacheMutator, ::SubmodelContext) = [0.0]
+function step!(
+    ::CacheMutator, ::AfterDisturbances, ::Nothing, ctx::SubmodelContext,
+    ::CoralStepView, tstep::Int, year::Int
+)::Nothing
+    ctx.cache[1] += 1.0
+    return nothing
+end
+
+"""Holds a regular expression in `prepare`, which must compare equal to itself."""
+struct RegexInputs <: Submodel end
+submodel_name(::RegexInputs) = :regex_inputs
+prepare(::RegexInputs, ::SubmodelContext) = (; pattern=r"a+")
+
 end # module
 
 using .ContractMocks
@@ -282,6 +314,10 @@ _passed(rs, id::Symbol) = any(r -> r.id === id && r.passed, rs)
         @test ids(NameThrows()) == Set([:name])
         @test ids(NondetPrepare()) == Set([:prepare])
         @test ids(DupPhases()) == Set([:phases])
+        @test ids(CacheLogs()) == Set([:log_specs])
+        @test :log_specs in ids(NegSize())
+        @test :immutable_context in ids(CacheMutator())
+        @test isempty(ids(RegexInputs()))
         @test :init_state in ids(ThrowingMock())
 
         ictx = make_ctx(; n_locs=4, tf=8, inputs=[1.0])

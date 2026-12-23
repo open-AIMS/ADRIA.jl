@@ -66,13 +66,15 @@ Checks, by `id`:
   host's: test them by attaching the model with ADRIA's `attach!`.
 - `:parameters`: unique names. A name not starting with the submodel name and `_` passes
   with a note, because the host does not require it.
-- `:log_specs`: unique names, no negative sizes (called with the prepared context, as the
-  host does).
+- `:log_specs`: unique names, no negative sizes. Called with the prepared context and,
+  as the host does when it sets up the result store, with no cache: both must give the
+  same names, dimensions and sizes.
 - `:phases`: a tuple of distinct [`Phase`](@ref)s.
 - `:validate`: returns `nothing` and leaves `scenarios` unchanged.
 - `:prepare`: gives equal results on two calls (see [`prepare`](@ref)) and leaves
   `ctx.inputs` unchanged.
-- `:init_state`: the state is a concrete type, and the hook is inferred.
+- `:init_state`: the state is a concrete type, and the hook is inferred. This is stricter
+  than the host, which accepts any runtime type, but keeps `step!` type stable.
 - `:step_inference`: each listed phase has a `step!` method of the model's own, and
   `step!` and `record!` are inferred to return `nothing`.
 - `:decrease_only`: no `step!` raises cover in any cell (exact comparison), and cover
@@ -130,6 +132,7 @@ function contract_results(
     isnothing(scenarios) || check(:validate, () -> _check_validate(sm, ctx, scenarios))
 
     cache = nothing
+    cache_before = nothing
     prepared = _guard(
         :prepare,
         function ()
@@ -139,12 +142,12 @@ function contract_results(
             _same(c1, c2) || return "prepare returned different values on two calls"
             _same(inputs_pre, ctx.inputs) || return "prepare changed ctx.inputs"
             cache = c1
+            cache_before = deepcopy(c1)
             return nothing
         end
     )
     push!(out, prepared)
     prepared.passed || return stop(:log_specs, "prepare failed")
-    cache_before = deepcopy(cache)
 
     function runctx(s::Integer)::SubmodelContext
         return with_streams(with_cache(ctx, cache), SubmodelStreams(s, name))
@@ -155,7 +158,7 @@ function contract_results(
         return stop(:log_specs, "the run context could not be built")
     end
 
-    check(:log_specs, () -> _check_log_specs(sm, rc))
+    check(:log_specs, () -> _check_log_specs(sm, rc, ctx0))
     check(:init_state, () -> _check_init_inference(sm, rc, p))
     check(:step_inference, () -> _check_step_inference(sm, rc, p, cov0, dhw0))
 
@@ -302,7 +305,8 @@ function _same(a::AbstractDict, b::AbstractDict, seen::Set)::Bool
 end
 function _same(a::T, b::T, seen::Set)::Bool where {T}
     nfields = fieldcount(T)
-    nfields == 0 && return isequal(a, b)
+    (a === b || isequal(a, b)) && return true
+    nfields == 0 && return false
     _seen!(seen, a, b) && return true
     return all(
         isdefined(a, i) == isdefined(b, i) &&
@@ -424,11 +428,21 @@ function _check_parameters(sm::Submodel, name::Symbol)::_Verdict
     return (:note, "parameters not prefixed with \"$(name)_\": $stray")
 end
 
-function _check_log_specs(sm::Submodel, ctx::SubmodelContext)::_Verdict
+function _check_log_specs(
+    sm::Submodel, ctx::SubmodelContext, ctx_store::SubmodelContext
+)::_Verdict
     specs = log_specs(sm, ctx)
     names = [s.name for s in specs]
     allunique(names) || return "log names are not unique: $names"
     all(s -> all(>=(0), s.size), specs) || return "a log has a negative size"
+    store = try
+        log_specs(sm, ctx_store)
+    catch err
+        return "log_specs failed without a cache, as when the host sets up results: " *
+               sprint(showerror, err)
+    end
+    _same(specs, store) ||
+        return "log_specs gave different specs with and without a cache"
     return nothing
 end
 

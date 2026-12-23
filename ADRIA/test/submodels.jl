@@ -492,8 +492,9 @@ end
         @test_throws ArgumentError ADRIA.submodel_context(d2, ShrinkMock(0.2))
 
         # The context works with the contract suite
-        results = ADRIAinterfaces.contract_results(m; ctx)
-        @test all(r -> r.passed, results)
+        results = ADRIAinterfaces.contract_results(m; ctx, scenarios=ADRIA.sample(d2, 4))
+        @test isempty([r for r in results if !r.passed])
+        @test any(r -> r.id === :validate, results)
     end
 
     @testset "the context carries the domain's connectivity matrix" begin
