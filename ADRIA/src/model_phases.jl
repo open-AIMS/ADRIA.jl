@@ -991,8 +991,8 @@ end
     )
 
 Proportional cover loss at each location due to this timestep's disturbances, pushed on the
-rolling buffer used by reactive strategies. Note that the same `Δcover_loss_proportion`
-vector is pushed every step (kept as is).
+rolling buffer used by reactive strategies. A copy of `Δcover_loss_proportion` is pushed,
+as the buffer stores references and the scratch vector is overwritten every step.
 """
 function _track_cover_loss!(
     recent_cover_losses, Δcover_loss_proportion, ΔC_cover_t, C_cover_t, n_locs::Int64
@@ -1010,7 +1010,7 @@ function _track_cover_loss!(
     end
 
     # Store in rolling buffer
-    push!(recent_cover_losses, Δcover_loss_proportion)
+    push!(recent_cover_losses, copy(Δcover_loss_proportion))
 
     return nothing
 end

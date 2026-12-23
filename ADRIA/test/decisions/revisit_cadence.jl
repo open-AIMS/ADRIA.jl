@@ -386,3 +386,20 @@ end
               "PeriodicStrategy backfill"
     end
 end
+
+@testset "_track_cover_loss! stores a snapshot per step" begin
+    n_locs = 2
+    delay = 3
+    buffer = CircularBuffer{Vector{Float64}}(delay)
+    push!(buffer, zeros(n_locs))
+    scratch = zeros(n_locs)
+
+    for loss in (0.1, 0.2, 0.3)
+        before = fill(1.0, 1, 1, n_locs)
+        after = fill(1.0 - loss, 1, 1, n_locs)
+        ADRIA._track_cover_loss!(buffer, scratch, before, after, n_locs)
+    end
+
+    @test first(buffer) ≈ fill(0.1, n_locs)
+    @test last(buffer) ≈ fill(0.3, n_locs)
+end
