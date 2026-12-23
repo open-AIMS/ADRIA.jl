@@ -10,6 +10,7 @@ usage_pages = [
     "loading_results",
     "generating_scenarios",
     "scenario_runs",
+    "adding_a_model",
     "scenario_discovery",
     "analysis",
     "cookbook",

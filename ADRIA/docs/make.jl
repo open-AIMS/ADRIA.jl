@@ -33,6 +33,7 @@ makedocs(;
             joinpath("usage", "loading_results.md"),
             joinpath("usage", "generating_scenarios.md"),
             joinpath("usage", "scenario_runs.md"),
+            joinpath("usage", "adding_a_model.md"),
             joinpath("usage", "scenario_discovery.md"),
             joinpath("usage", "analysis.md"),
             joinpath("usage", "cookbook.md"),
