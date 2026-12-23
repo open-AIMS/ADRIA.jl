@@ -32,6 +32,7 @@ state concrete too.
 """
 module ADRIAinterfaces
 
+using Random
 using Random: AbstractRNG
 
 export Submodel, Phase, AfterDisturbances
@@ -40,6 +41,7 @@ export phases, has_phase, step!, record!, init_state, log_specs, validate, prepa
 export load_inputs, parameters, submodel_name
 export cover, dhw, habitable_area, with_cache, with_streams, alloc_logs
 export SubmodelStreams, stream_rng, unit_uniform
+export test_contract, contract_results, ContractResult
 
 public interface_version, philox_words, unit_open, factor_hash, submodel_stream_id
 
@@ -471,5 +473,21 @@ timestep's values into `bufs`, the buffers allocated for this submodel from
 Must not mutate coral cover. Default: no-op.
 """
 record!(::Submodel, bufs::NamedTuple, state, tstep::Int)::Nothing = nothing
+
+include("contract.jl")
+
+function __init__()
+    if isdefined(Base.Experimental, :register_error_hint)
+        Base.Experimental.register_error_hint(MethodError) do io, exc, _, _
+            if exc.f === test_contract
+                print(
+                    io,
+                    "\ntest_contract is provided by an extension: run `using Test` first."
+                )
+            end
+        end
+    end
+    return nothing
+end
 
 end

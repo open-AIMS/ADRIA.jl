@@ -1,0 +1,430 @@
+# Contract checks for submodels. Test-free: `contract_results` returns plain results, and
+# the `test_contract` wrapper (extension `ADRIAinterfacesTestExt`, loaded with `Test`) turns
+# them into `@test`s. Included from ADRIAinterfaces.jl.
+
+"""
+    ContractResult(id, passed, message)
+
+Outcome of one contract check made by [`contract_results`](@ref): the check `id`, whether it
+`passed`, and a `message` (the reason when it failed; a note, for example a warning, when it
+passed).
+"""
+struct ContractResult
+    id::Symbol
+    passed::Bool
+    message::String
+end
+
+"""
+    test_contract(sm::Submodel; ctx::SubmodelContext, kwargs...)
+
+Check that `sm` follows the submodel contract, as `@test`s inside a testset named after the
+submodel. Needs `Test` to be loaded (`using Test`): the method is provided by the extension
+`ADRIAinterfacesTestExt`. The keywords are those of [`contract_results`](@ref), which holds
+the list of checks.
+
+# Example
+
+```julia
+using Test, ADRIAinterfaces
+
+@testset "my model follows the contract" begin
+    ctx = SubmodelContext(...)   # as built by the host, from your own inputs
+    test_contract(MyModel(); ctx)
+end
+```
+"""
+function test_contract end
+
+"""
+    contract_results(
+        sm::Submodel; ctx::SubmodelContext, params=nothing, scenarios=nothing,
+        ntsteps::Int=10, seed::Integer=1, cover=nothing, dhw=nothing,
+        allocations::Bool=false
+    )::Vector{ContractResult}
+
+Run the contract checks on `sm` and return one [`ContractResult`](@ref) per check, without
+needing `Test`. Exceptions thrown by hooks are caught and reported as failures.
+
+`ctx` is a [`SubmodelContext`](@ref) as the host would build it for `sm`: `inputs` from
+your own [`load_inputs`](@ref) (the `cache` is ignored: the suite calls [`prepare`](@ref)
+itself, and sets the keyed streams from `seed` and [`submodel_name`](@ref) as the host
+does). `params` are the values passed to [`init_state`](@ref) (default: the declared
+defaults), `scenarios` the scenario table given to [`validate`](@ref) (skipped when
+`nothing`), and `cover` (shape `n_groups x n_sizes x n_locs`, fractions of habitable area)
+and `dhw` (per location) the coral state the hooks see. The hooks are stepped over
+timesteps `2:min(tf, 1 + ntsteps)`.
+
+Checks, by `id`:
+
+- `:name`: a `Symbol` that is a valid identifier and not `:core`. Other name rules (the
+  names of core logs, duplicates among attached models) are the host's: test them by
+  attaching the model with ADRIA's `attach!`.
+- `:parameters`: unique names. A name not starting with the submodel name and `_` passes
+  with a note, because the host does not require it.
+- `:log_specs`: unique names, no negative sizes.
+- `:phases`: a tuple of [`Phase`](@ref)s, each with a `step!` method of the model's own.
+- `:validate`: returns `nothing` and leaves `scenarios` unchanged.
+- `:prepare`: deterministic, and leaves `ctx.inputs` unchanged.
+- `:init_state`: the state is a concrete type, and the hook is inferred.
+- `:step_inference`: `step!` and `record!` return `nothing` and are inferred.
+- `:decrease_only`: no `step!` raises cover in any cell (exact comparison), and cover
+  stays finite and non-negative.
+- `:immutable_context`: the run leaves `ctx.inputs` and `ctx.cache` unchanged.
+- `:reproducible`: two runs with the same `seed` give the same logs and cover. A
+  different seed giving the same logs passes with a note.
+- `:global_rng`: logs do not depend on the global random number generator (a model that
+  calls `rand()` without a stream fails).
+- `:allocations`: only with `allocations=true`. `step!` and `record!` allocate nothing
+  after warm-up.
+"""
+function contract_results(
+    sm::Submodel;
+    ctx::SubmodelContext,
+    params::Union{Nothing,NamedTuple}=nothing,
+    scenarios=nothing,
+    ntsteps::Int=10,
+    seed::Integer=1,
+    cover::Union{Nothing,AbstractArray{Float64,3}}=nothing,
+    dhw::Union{Nothing,AbstractVector{Float64}}=nothing,
+    allocations::Bool=false
+)::Vector{ContractResult}
+    out = ContractResult[]
+    check(id::Symbol, f) = push!(out, _guard(id, f))
+
+    name = _safe(() -> submodel_name(sm), :unknown)
+    check(:name, () -> _check_name(name))
+
+    placeholder = SubmodelStreams(UInt64(0), UInt64(0))
+    ctx0 = with_streams(with_cache(ctx, nothing), placeholder)
+    p::NamedTuple = something(params, _safe(() -> _default_params(sm), (;)))
+    cov0::Array{Float64,3} = _default_cover(ctx, cover)
+    dhw0::Vector{Float64} = isnothing(dhw) ? _default_dhw(ctx) : collect(dhw)
+    ts = 2:min(ctx.tf, 1 + ntsteps)
+
+    check(:parameters, () -> _check_parameters(sm, name))
+    check(:log_specs, () -> _check_log_specs(sm, ctx0))
+    check(:phases, () -> _check_phases(sm))
+    isnothing(scenarios) || check(:validate, () -> _check_validate(sm, ctx, scenarios))
+
+    cache = nothing
+    prepared = _guard(
+        :prepare,
+        function ()
+            inputs_before = deepcopy(ctx.inputs)
+            c1 = prepare(sm, ctx0)
+            c2 = prepare(sm, ctx0)
+            _same(c1, c2) || return "prepare returned different values on two calls"
+            _same(inputs_before, ctx.inputs) || return "prepare changed ctx.inputs"
+            cache = c1
+            return nothing
+        end
+    )
+    push!(out, prepared)
+    prepared.passed || return out
+
+    runctx(s::Integer) = with_streams(with_cache(ctx, cache), SubmodelStreams(s, name))
+    rc = runctx(seed)
+
+    check(:init_state, () -> _check_init_inference(sm, rc, p))
+    check(:step_inference, () -> _check_step_inference(sm, rc, p, cov0, dhw0))
+
+    inputs_before = deepcopy(ctx.inputs)
+    cache_before = deepcopy(cache)
+    run = _guard_value(() -> _run_once(sm, rc, p, cov0, dhw0, ts))
+    if run isa String
+        push!(out, ContractResult(:decrease_only, false, "the run threw: " * run))
+        return out
+    end
+
+    push!(
+        out, ContractResult(
+            :decrease_only, isempty(run.decrease), join(run.decrease, "; ")
+        )
+    )
+    check(
+        :immutable_context,
+        function ()
+            _same(inputs_before, ctx.inputs) || return "the run changed ctx.inputs"
+            _same(cache_before, cache) || return "the run changed ctx.cache"
+            return nothing
+        end
+    )
+
+    check(
+        :reproducible,
+        function ()
+            again = _run_once(sm, runctx(seed), p, cov0, dhw0, ts)
+            _same(run.logs, again.logs) && _same(run.cover, again.cover) ||
+                return "two runs with the same seed gave different logs or cover"
+            other = _run_once(sm, runctx(UInt64(seed) + 1), p, cov0, dhw0, ts)
+            return if _same(run.logs, other.logs) && _same(run.cover, other.cover)
+                (
+                    :note,
+                    "a different seed gave the same results (it may be deterministic)"
+                )
+            else
+                nothing
+            end
+        end
+    )
+
+    check(
+        :global_rng,
+        function ()
+            saved = copy(Random.default_rng())
+            try
+                Random.seed!(1)
+                a = _run_once(sm, runctx(seed), p, cov0, dhw0, ts)
+                Random.seed!(2)
+                b = _run_once(sm, runctx(seed), p, cov0, dhw0, ts)
+                return _same(a.logs, b.logs) && _same(a.cover, b.cover) ? nothing :
+                       "results depend on the global random number generator: draw from " *
+                       "ctx.streams instead"
+            finally
+                copy!(Random.default_rng(), saved)
+            end
+        end
+    )
+
+    allocations && check(:allocations, () -> _check_allocations(sm, rc, p, cov0, dhw0, ts))
+
+    return out
+end
+
+# --- Helpers -----------------------------------------------------------------------------
+
+"""
+    _guard(id, f)::ContractResult
+
+Run the check `f`, which returns `nothing` (pass), a message (fail) or `(:note, message)`
+(pass with a note), and turn an exception into a failure.
+"""
+function _guard(id::Symbol, f)::ContractResult
+    try
+        r = f()
+        r isa ContractResult && return r
+        r isa Tuple && return ContractResult(id, true, String(last(r)))
+        return isnothing(r) ? ContractResult(id, true, "") :
+               ContractResult(id, false, String(r))
+    catch e
+        return ContractResult(id, false, "threw " * sprint(showerror, e))
+    end
+end
+
+"""
+    _guard_value(f)
+
+Result of `f()`, or the text of the exception it threw.
+"""
+function _guard_value(f)
+    try
+        return f()
+    catch e
+        return sprint(showerror, e)
+    end
+end
+
+_safe(f, default) =
+    try
+        f()
+    catch
+        default
+    end
+
+"""
+    _same(a, b)::Bool
+
+Structural equality: arrays, dicts and the fields of structs are compared recursively and
+numbers by `isequal`. Used instead of `==`, which most state and input types do not define.
+"""
+_same(a::Number, b::Number) = isequal(a, b)
+_same(a::AbstractString, b::AbstractString) = a == b
+function _same(a::AbstractArray, b::AbstractArray)
+    return size(a) == size(b) && all(_same(x, y) for (x, y) in zip(a, b))
+end
+function _same(a::AbstractDict, b::AbstractDict)
+    return length(a) == length(b) &&
+           all(haskey(b, k) && _same(v, b[k]) for (k, v) in a)
+end
+function _same(a::T, b::T) where {T}
+    nfields = fieldcount(T)
+    nfields == 0 && return isequal(a, b)
+    return all(
+        isdefined(a, i) == isdefined(b, i) &&
+        (!isdefined(a, i) || _same(getfield(a, i), getfield(b, i)))
+        for i in 1:nfields
+    )
+end
+_same(a, b) = false
+
+function _default_params(sm::Submodel)::NamedTuple
+    specs = parameters(sm)
+    return NamedTuple{Tuple(s.name for s in specs)}(Tuple(s.default for s in specs))
+end
+
+"""
+    _default_cover(ctx, cover)::Array{Float64,3}
+
+`cover` if given, otherwise a deterministic cover that is positive in most cells, empty in
+one, and sums to 0.5 per location.
+"""
+function _default_cover(ctx::SubmodelContext, cover)::Array{Float64,3}
+    isnothing(cover) || return Array{Float64,3}(cover)
+    c = zeros(ctx.n_groups, ctx.n_sizes, ctx.n_locs)
+    for l in 1:ctx.n_locs, s in 1:ctx.n_sizes, g in 1:ctx.n_groups
+        c[g, s, l] = 1.0 + mod(g + 2s + 3l, 3)
+    end
+    c[ctx.n_groups, ctx.n_sizes, 1] = 0.0
+    for l in 1:ctx.n_locs
+        c[:, :, l] .*= 0.5 / sum(@view(c[:, :, l]))
+    end
+    return c
+end
+
+_default_dhw(ctx::SubmodelContext)::Vector{Float64} =
+    collect(range(0.0, 8.0; length=max(ctx.n_locs, 2)))[1:ctx.n_locs]
+
+# --- Individual checks -------------------------------------------------------------------
+
+function _check_name(name)
+    name isa Symbol || return "submodel_name must return a Symbol, got $(typeof(name))"
+    Base.isidentifier(name) || return "the name :$name is not a valid identifier"
+    name === :core && return "the name :core is reserved"
+    return nothing
+end
+
+function _check_parameters(sm::Submodel, name)
+    specs = parameters(sm)
+    names = [s.name for s in specs]
+    allunique(names) || return "parameter names are not unique: $names"
+    stray = [n for n in names if !startswith(String(n), "$(name)_")]
+    isempty(stray) && return nothing
+    return (:note, "parameters not prefixed with \"$(name)_\": $stray")
+end
+
+function _check_log_specs(sm::Submodel, ctx::SubmodelContext)
+    specs = log_specs(sm, ctx)
+    names = [s.name for s in specs]
+    allunique(names) || return "log names are not unique: $names"
+    all(s -> all(>=(0), s.size), specs) || return "a log has a negative size"
+    return nothing
+end
+
+function _check_phases(sm::Submodel)
+    ph = phases(sm)
+    ph isa Tuple || return "phases must return a Tuple, got $(typeof(ph))"
+    all(p -> p isa Phase, ph) || return "phases must hold Phase instances, got $ph"
+    return nothing
+end
+
+function _check_validate(sm::Submodel, ctx::SubmodelContext, scenarios)
+    before = deepcopy(scenarios)
+    r = validate(sm, ctx.inputs, scenarios)
+    isnothing(r) || return "validate must return nothing"
+    _same(before, scenarios) || return "validate changed the scenario table"
+    return nothing
+end
+
+function _step_args(sm::Submodel, ph::Phase, state, ctx, view)
+    return Tuple{typeof(sm),typeof(ph),typeof(state),typeof(ctx),typeof(view),Int,Int}
+end
+
+function _check_init_inference(sm::Submodel, ctx::SubmodelContext, params::NamedTuple)
+    rng = stream_rng(ctx.streams, 0)
+    rt = Base.return_types(
+        init_state, Tuple{typeof(sm),typeof(ctx),typeof(params),typeof(rng)}
+    )
+    (length(rt) == 1 && isconcretetype(only(rt))) ||
+        return "init_state is not inferred to a concrete type (got $rt): keep the state " *
+               "concretely typed"
+    state = init_state(sm, ctx, params, rng)
+    isconcretetype(typeof(state)) ||
+        return "the state type $(typeof(state)) is not concrete"
+    return nothing
+end
+
+function _check_step_inference(
+    sm::Submodel, ctx::SubmodelContext, params::NamedTuple, cov0, dhw0
+)
+    state = init_state(sm, ctx, params, stream_rng(ctx.streams, 0))
+    view = CoralStepView(copy(cov0), copy(dhw0), ctx.habitable_area)
+    msgs = String[]
+    for ph in phases(sm)
+        sig = _step_args(sm, ph, state, ctx, view)
+        meth = Base.which(step!, sig)
+        meth.sig.parameters[2] === Submodel &&
+            push!(msgs, "$(typeof(ph)) is listed in phases but step! has no method for it")
+        rt = Base.return_types(step!, sig)
+        (length(rt) == 1 && rt[1] === Nothing) ||
+            push!(
+                msgs, "step! for $(typeof(ph)) is not inferred to return Nothing (got $rt)"
+            )
+    end
+    bufs = alloc_logs(log_specs(sm, ctx))
+    rt = Base.return_types(record!, Tuple{typeof(sm),typeof(bufs),typeof(state),Int})
+    (length(rt) == 1 && rt[1] === Nothing) ||
+        push!(msgs, "record! is not inferred to return Nothing (got $rt)")
+    return isempty(msgs) ? nothing : join(msgs, "; ")
+end
+
+"""
+    _run_once(sm, ctx, params, cover0, dhw0, ts)
+
+One scenario as the host runs it: allocate logs, `init_state` with the stream rng, then for
+each timestep every phase `step!` and `record!`. Returns the logs, final cover and
+state, and the violations found (cover that rose, or became non-finite or negative).
+"""
+function _run_once(
+    sm::Submodel, ctx::SubmodelContext, params::NamedTuple, cover0, dhw0, ts
+)
+    bufs = alloc_logs(log_specs(sm, ctx))
+    state = init_state(sm, ctx, params, stream_rng(ctx.streams, 0))
+    cov = copy(cover0)
+    view = CoralStepView(cov, copy(dhw0), ctx.habitable_area)
+    decrease = String[]
+
+    for t in ts
+        before = copy(cov)
+        for ph in phases(sm)
+            step!(sm, ph, state, ctx, view, t, ctx.timeframe[t])
+        end
+        any(cov .> before) && push!(decrease, "cover increased at timestep $t")
+        all(isfinite, cov) || push!(decrease, "cover is not finite at timestep $t")
+        any(<(0.0), cov) && push!(decrease, "cover is negative at timestep $t")
+
+        record!(sm, bufs, state, t)
+    end
+
+    return (; logs=bufs, cover=cov, state, decrease=unique(decrease))
+end
+
+function _step_allocation(sm, ph, state, ctx, view, t::Int, y::Int)::Int
+    return @allocated step!(sm, ph, state, ctx, view, t, y)
+end
+
+function _record_allocation(sm, bufs, state, t::Int)::Int
+    return @allocated record!(sm, bufs, state, t)
+end
+
+function _check_allocations(
+    sm::Submodel, ctx::SubmodelContext, params::NamedTuple, cov0, dhw0, ts
+)
+    bufs = alloc_logs(log_specs(sm, ctx))
+    state = init_state(sm, ctx, params, stream_rng(ctx.streams, 0))
+    view = CoralStepView(copy(cov0), copy(dhw0), ctx.habitable_area)
+    t = first(ts)
+    y = ctx.timeframe[t]
+    msgs = String[]
+
+    for ph in phases(sm)
+        _step_allocation(sm, ph, state, ctx, view, t, y)   # warm up
+        n = _step_allocation(sm, ph, state, ctx, view, t, y)
+        n == 0 || push!(msgs, "step! for $(typeof(ph)) allocated $n bytes")
+    end
+    _record_allocation(sm, bufs, state, t)
+    n = _record_allocation(sm, bufs, state, t)
+    n == 0 || push!(msgs, "record! allocated $n bytes")
+
+    return isempty(msgs) ? nothing : join(msgs, "; ")
+end

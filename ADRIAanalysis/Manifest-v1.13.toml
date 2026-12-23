@@ -37,6 +37,10 @@ deps = ["Random", "Random123"]
 path = "../ADRIAinterfaces"
 uuid = "614a4c2d-c4df-40cc-95b9-f7070135fec7"
 version = "0.3.0"
+weakdeps = ["Test"]
+
+    [deps.ADRIAinterfaces.extensions]
+    ADRIAinterfacesTestExt = "Test"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]
