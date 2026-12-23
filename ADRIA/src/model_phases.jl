@@ -441,7 +441,7 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
         current_loc_cover, dhw_projection, leftover_space_m²,
 
         # Intervention tracking
-        recent_cover_losses, log_location_ranks, iv_CAq_last_deployment
+        recent_cover_losses, log_location_ranks
     ) = ivs
 
     # Fog location selection
@@ -452,7 +452,7 @@ function _apply_fogging!(fog, ivs, in_conn, out_conn, dhw_t, tstep::Int64)
                 (
                     current_cover=current_loc_cover,
                     recent_cover_losses=recent_cover_losses,
-                    last_deployment=iv_CAq_last_deployment
+                    last_deployment=last_Fog_deployment
                 )
             )
         else
