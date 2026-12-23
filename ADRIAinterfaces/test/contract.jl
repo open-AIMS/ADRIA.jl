@@ -288,7 +288,9 @@ _passed(rs, id::Symbol) = any(r -> r.id === id && r.passed, rs)
         @test _failed(contract_results(InputsMutator(); ctx=ictx)) ==
             Set([:immutable_context])
         @test _failed(
-            contract_results(ValidateMutator(); ctx=make_ctx(; tf=8, inputs=[1.0]), scenarios=[1])
+            contract_results(
+                ValidateMutator(); ctx=make_ctx(; tf=8, inputs=[1.0]), scenarios=[1]
+            )
         ) == Set([:validate, :immutable_context])
         @test _failed(contract_results(ConnMutator(); ctx=make_ctx(; tf=8))) ==
             Set([:immutable_context])
