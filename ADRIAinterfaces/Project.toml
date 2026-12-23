@@ -7,6 +7,12 @@ authors = ["open-AIMS contributors"]
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Random123 = "74087812-796a-5b5d-8853-05524746bad3"
 
+[weakdeps]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[extensions]
+ADRIAinterfacesTestExt = "Test"
+
 [compat]
 Aqua = "0.8"
 Random = "1"

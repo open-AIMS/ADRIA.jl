@@ -15,6 +15,8 @@ function make_ctx(;
     )
 end
 
+include("contract.jl")
+
 @testset "ADRIAinterfaces" begin
     @testset "Aqua" begin
         using Aqua

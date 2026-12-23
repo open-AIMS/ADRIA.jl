@@ -2,13 +2,19 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "caa65ff536097b389c682b0e9f45f832f950386b"
+project_hash = "4be54dfa6ebc7fb58fb2367440670dc1e819c1aa"
 
 [[deps.ADRIAinterfaces]]
 deps = ["Random", "Random123"]
 path = "."
 uuid = "614a4c2d-c4df-40cc-95b9-f7070135fec7"
 version = "0.3.0"
+
+    [deps.ADRIAinterfaces.extensions]
+    ADRIAinterfacesTestExt = "Test"
+
+    [deps.ADRIAinterfaces.weakdeps]
+    Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [[deps.Random]]
 deps = ["SHA"]

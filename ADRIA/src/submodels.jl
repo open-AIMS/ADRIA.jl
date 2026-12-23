@@ -384,6 +384,27 @@ function _detach_submodels!(domain::Domain)::Domain
     return domain
 end
 
+"""
+    submodel_context(domain::Domain, model::Submodel)::SubmodelContext
+
+The `SubmodelContext` of `model` (attached to `domain` with [`attach!`](@ref)) as the run
+loop builds it before `prepare`: the domain's dimensions, timeframe, group names, habitable
+areas and connectivity, the inputs the model loaded, and no cache. Use it to call
+`ADRIAinterfaces.test_contract` on a model with a real domain. Throws an `ArgumentError` if
+`model` is not attached to `domain`.
+"""
+function submodel_context(domain::Domain, model::Submodel)::SubmodelContext
+    idx = findfirst(a -> a.model === model, attached_submodels(domain))
+    isnothing(idx) && throw(
+        ArgumentError(
+            "The submodel `$(ADRIAinterfaces.submodel_name(model))` is not attached to " *
+            "this domain"
+        )
+    )
+
+    return _submodel_context(domain, attached_submodels(domain)[idx])
+end
+
 # Context for submodel `a`, before `prepare` (cache is `nothing`).
 function _submodel_context(domain::Domain, a::AttachedSubmodel)
     return SubmodelContext(

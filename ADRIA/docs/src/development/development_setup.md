@@ -173,13 +173,21 @@ Shard output is written to `ADRIA/test/logs/<shard>.log`. Run `fast` before push
 to temporary folders (see `with_temp_output_dir` in `test/output_sandbox.jl`); if an
 `Outputs/` folder appears after a test run, a test is missing that wrapper.
 
+### Testing a submodel
+
+`ADRIAinterfaces.test_contract(model; ctx)` checks a submodel against the interface contract
+(load `Test` first). `ADRIA.submodel_context(domain, model)` builds the context from a domain
+the model is attached to. `ADRIAinterfaces/test/contract.jl` tests the suite itself, with
+deliberately broken models that must each fail the matching check. See
+[Adding a model](@ref) for what is checked and how to call it.
+
 ### Checking that results have not changed
 
 Julia 1.13 is the reference version; tests must also pass on 1.12. CI runs 1.12 only, so run
 the strict checks locally on 1.13. The checksum in `test/submodels.jl` holds an expected value
-generated on 1.13. The fixed-seed COTS tests live in the COTSMod repository and are compared
-strictly on every Julia version, because the COTS draws are keyed. Do not change expected
-values without a deliberate, signed-off change in results.
+generated on 1.13. The COTS tests live in the COTSMod repository and check properties
+(reproducibility, bounds, direction of effect) instead of fixed random draws. Do not change
+the expected checksum without a deliberate, signed-off change in results.
 
 For a refactor that must leave results identical, use the baseline regression harness
 described in `ADRIA/test/regression/README.md`. It builds a reference from a git revision

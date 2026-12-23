@@ -15,6 +15,12 @@ path = "../ADRIAinterfaces"
 uuid = "614a4c2d-c4df-40cc-95b9-f7070135fec7"
 version = "0.3.0"
 
+    [deps.ADRIAinterfaces.extensions]
+    ADRIAinterfacesTestExt = "Test"
+
+    [deps.ADRIAinterfaces.weakdeps]
+    Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]
 git-tree-sha1 = "629de23e1c16911b439dabd2303c08af9575b226"
