@@ -480,7 +480,8 @@ include("contract.jl")
 function __init__()
     if isdefined(Base.Experimental, :register_error_hint)
         Base.Experimental.register_error_hint(MethodError) do io, exc, _, _
-            if exc.f === test_contract
+            if exc.f === test_contract &&
+                isnothing(Base.get_extension(ADRIAinterfaces, :ADRIAinterfacesTestExt))
                 print(
                     io,
                     "\ntest_contract is provided by an extension: run `using Test` first."

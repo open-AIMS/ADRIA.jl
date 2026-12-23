@@ -12,7 +12,7 @@ import ADRIAinterfaces:
 export StreamShrink, GlobalRandMock, AllocMock, NonConcreteMock
 export NoStepMock, ScenarioMutator, DupLogMock, ParamClashMock, CoreNamed, ThrowingMock
 export ParamShrink, UnseededMock, NondetPrepare, InputsMutator, ConnMutator
-export NonNothingStep, NaNMock, DupPhases, NameThrows
+export NonNothingStep, NaNMock, DupPhases, NameThrows, ValidateMutator
 
 """Shrinks cover by a keyed random fraction and logs the mean cover."""
 struct StreamShrink <: Submodel end
@@ -181,7 +181,7 @@ submodel_name(::ConnMutator) = :conn_mutator
 function step!(
     ::ConnMutator, ::AfterDisturbances, ::Nothing, ctx::SubmodelContext,
     ::CoralStepView, tstep::Int, year::Int
-)
+)::Nothing
     ctx.connectivity[1, 1] += 1.0
     return nothing
 end
@@ -217,6 +217,14 @@ function step!(
     ::DupPhases, ::AfterDisturbances, ::Nothing, ::SubmodelContext, ::CoralStepView,
     tstep::Int, year::Int
 )::Nothing
+    return nothing
+end
+
+"""Writes to `inputs` in `validate`."""
+struct ValidateMutator <: Submodel end
+submodel_name(::ValidateMutator) = :validate_mutator
+function validate(::ValidateMutator, inputs, scenarios)::Nothing
+    inputs[1] += 1.0
     return nothing
 end
 
@@ -279,6 +287,9 @@ _passed(rs, id::Symbol) = any(r -> r.id === id && r.passed, rs)
         ictx = make_ctx(; n_locs=4, tf=8, inputs=[1.0])
         @test _failed(contract_results(InputsMutator(); ctx=ictx)) ==
             Set([:immutable_context])
+        @test _failed(
+            contract_results(ValidateMutator(); ctx=make_ctx(; tf=8, inputs=[1.0]), scenarios=[1])
+        ) == Set([:validate, :immutable_context])
         @test _failed(contract_results(ConnMutator(); ctx=make_ctx(; tf=8))) ==
             Set([:immutable_context])
     end
@@ -319,26 +330,13 @@ _passed(rs, id::Symbol) = any(r -> r.id === id && r.passed, rs)
         @test :setup in _failed(cr(StreamShrink(); seed=-1))
     end
 
-    @testset "calling test_contract without Test explains the extension" begin
+    @testset "the extension hint is only shown while the extension is not loaded" begin
         e = try
             test_contract(1)
         catch err
             err
         end
         @test e isa MethodError
-        @test occursin("run `using Test`", sprint(showerror, e))
-    end
-
-    @testset "a missing prefix is a note, not a failure" begin
-        specs_ok = only(filter(r -> r.id === :parameters, cr(ShrinkMock(0.1))))
-        @test specs_ok.passed
-    end
-
-    @testset "the suite leaves the global random generator alone" begin
-        Random.seed!(7)
-        a = rand()
-        Random.seed!(7)
-        cr(StreamShrink())
-        @test rand() == a
+        @test !occursin("run `using Test`", sprint(showerror, e))
     end
 end

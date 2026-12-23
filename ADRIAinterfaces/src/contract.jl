@@ -59,7 +59,8 @@ coral state the hooks see. The hooks are stepped over timesteps `2:min(tf, 1 + n
 
 Checks, by `id`:
 
-- `:setup`: the context and the optional arguments are usable.
+- `:setup`: reported only when it fails: the context and the optional arguments must be
+  usable (`ctx.tf >= 2`, and `cover` and `dhw` of the right size).
 - `:name`: `submodel_name` returns a `Symbol` that is a valid identifier and not `:core`.
   Other name rules (the names of core logs, duplicates among attached models) are the
   host's: test them by attaching the model with ADRIA's `attach!`.
@@ -132,10 +133,11 @@ function contract_results(
     prepared = _guard(
         :prepare,
         function ()
+            inputs_pre = deepcopy(ctx.inputs)
             c1 = prepare(sm, ctx0)
             c2 = prepare(sm, ctx0)
             _same(c1, c2) || return "prepare returned different values on two calls"
-            _same(frozen.inputs, ctx.inputs) || return "prepare changed ctx.inputs"
+            _same(inputs_pre, ctx.inputs) || return "prepare changed ctx.inputs"
             cache = c1
             return nothing
         end
@@ -284,21 +286,21 @@ Structural equality: arrays, dicts and the fields of structs are compared recurs
 numbers by `isequal`, with pairs already being compared remembered so that cyclic
 structures end. Used instead of `==`, which most state and input types do not define.
 """
-_same(a, b)::Bool = _same(a, b, IdDict{Any,Any}())
+_same(a, b)::Bool = _same(a, b, Set{Tuple{UInt,UInt}}())
 
-_same(a::Number, b::Number, ::IdDict)::Bool = isequal(a, b)
-_same(a::AbstractString, b::AbstractString, ::IdDict)::Bool = a == b
-function _same(a::AbstractArray, b::AbstractArray, seen::IdDict)::Bool
+_same(a::Number, b::Number, ::Set)::Bool = isequal(a, b)
+_same(a::AbstractString, b::AbstractString, ::Set)::Bool = a == b
+function _same(a::AbstractArray, b::AbstractArray, seen::Set)::Bool
     size(a) == size(b) || return false
     _seen!(seen, a, b) && return true
     return all(_same(x, y, seen) for (x, y) in zip(a, b))
 end
-function _same(a::AbstractDict, b::AbstractDict, seen::IdDict)::Bool
+function _same(a::AbstractDict, b::AbstractDict, seen::Set)::Bool
     length(a) == length(b) || return false
     _seen!(seen, a, b) && return true
     return all(haskey(b, k) && _same(v, b[k], seen) for (k, v) in a)
 end
-function _same(a::T, b::T, seen::IdDict)::Bool where {T}
+function _same(a::T, b::T, seen::Set)::Bool where {T}
     nfields = fieldcount(T)
     nfields == 0 && return isequal(a, b)
     _seen!(seen, a, b) && return true
@@ -308,17 +310,18 @@ function _same(a::T, b::T, seen::IdDict)::Bool where {T}
         for i in 1:nfields
     )
 end
-_same(a, b, ::IdDict)::Bool = false
+_same(a, b, ::Set)::Bool = false
 
 """
     _seen!(seen, a, b)::Bool
 
 Whether the pair `(a, b)` of mutable objects is already being compared; records it if not.
 """
-function _seen!(seen::IdDict, a, b)::Bool
+function _seen!(seen::Set, a, b)::Bool
     ismutable(a) || return false
-    get(seen, a, nothing) === b && return true
-    seen[a] = b
+    key = (UInt(objectid(a)), UInt(objectid(b)))
+    key in seen && return true
+    push!(seen, key)
     return false
 end
 
@@ -367,7 +370,9 @@ end
 Defaults for the optional arguments of `contract_results`, with their shapes checked, and a
 copy of the parts of `ctx` the run must not change, taken before any hook is called.
 """
-function _setup(sm::Submodel, ctx::SubmodelContext, params, cover, dhw, ntsteps::Int)
+function _setup(
+    sm::Submodel, ctx::SubmodelContext, params, cover, dhw, ntsteps::Int
+)::NamedTuple
     ctx.tf >= 2 || throw(ArgumentError("ctx.tf must be at least 2, got $(ctx.tf)"))
     ntsteps >= 1 || throw(ArgumentError("ntsteps must be at least 1, got $ntsteps"))
     length(ctx.timeframe) >= ctx.tf ||
@@ -437,8 +442,10 @@ end
 
 function _check_validate(sm::Submodel, ctx::SubmodelContext, scenarios)::_Verdict
     before = deepcopy(scenarios)
+    inputs_pre = deepcopy(ctx.inputs)
     r = validate(sm, ctx.inputs, scenarios)
     isnothing(r) || return "validate must return nothing"
+    _same(inputs_pre, ctx.inputs) || return "validate changed the inputs"
     _same(before, scenarios) || return "validate changed the scenario table"
     return nothing
 end
@@ -495,7 +502,9 @@ each timestep every phase `step!` and `record!`. Returns the logs, final cover a
 the `dhw` vector the hooks saw, and the violations found (cover that rose, or became
 non-finite or negative).
 """
-function _run_once(sm::Submodel, ctx::SubmodelContext, params::NamedTuple, cover0, dhw0, ts)
+function _run_once(
+    sm::Submodel, ctx::SubmodelContext, params::NamedTuple, cover0, dhw0, ts
+)::NamedTuple
     bufs = alloc_logs(log_specs(sm, ctx))
     state = init_state(sm, ctx, params, stream_rng(ctx.streams, 0))
     cov = copy(cover0)
