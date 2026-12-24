@@ -22,7 +22,7 @@ function _factor_expr(spec::NamedTuple, label::AbstractString)::Expr
         spec,
         (
             name="$(spec.name) ($label)",
-            description="$(spec.description) A weight of 0 disables the criterion. Prefers $default_dir values by default."
+            description="$(spec.description) Weights can be positive or negative (the sign sets the direction) and 0 disables the criterion. Prefers $default_dir values by default."
         )
     )
     kw = [Expr(:kw, k, v) for (k, v) in pairs(spec) if k ∉ (:val, :bounds)]

@@ -21,27 +21,27 @@ end
         @test weight_direction(0.0) === maximum  # no effect: weight is 0
     end
 
-    @testset "Defaults carry the sign of the catalog direction" begin
+    @testset "Defaults carry the sign of the default direction; every range is [-1, 1]" begin
         for W in
             (ADRIA.CAqCriteriaWeights, ADRIA.FogCriteriaWeights, ADRIA.LvMCriteriaWeights)
             w = W()
             for f in fieldnames(W)
                 p = getfield(w, f)
                 lo, hi = p.dist_params[1], p.dist_params[2]
+                # Every criterion can be scanned in either direction
+                @test (lo, hi) == (-1.0, 1.0)
+                @test lo <= p.val <= hi
                 if p.direction === minimum
                     @test p.val <= 0.0
-                    @test lo <= p.val <= hi
-                    @test hi <= 0.0
                 else
                     @test p.val >= 0.0
-                    @test lo >= 0.0
                 end
             end
         end
 
         caq = ADRIA.CAqCriteriaWeights()
         @test caq.iv_CAq_heat_stress.val == -0.9
-        @test collect(caq.iv_CAq_heat_stress.dist_params) == [-1.0, -0.8]
+        @test collect(caq.iv_CAq_heat_stress.dist_params) == [-1.0, 1.0]
         @test caq.iv_CAq_coral_cover.val == -0.7
         @test caq.iv_CAq_juvenile_share.val == -0.5
         @test caq.iv_CAq_geographical_isolation.val == -0.8
