@@ -11,12 +11,29 @@ end
     @testset "Criterion" begin
         c = ADRIA.decision.Criterion(:heat_stress)
         @test c.name == :heat_stress
-        @test c.spec.val == 1.0
+        # The catalog is signed: lower-preferring criteria have negative values and ranges
+        @test c.spec.val == -1.0
+        @test c.spec.dist_params == (-1.0, 0.0)
+        @test c.spec.direction === minimum
+        @test ADRIA.decision.Criterion(:depth).spec.direction === maximum
+        @test ADRIA.decision.Criterion(:depth).spec.dist_params == (0.0, 1.0)
+
+        c = ADRIA.decision.Criterion(:heat_stress; val=-0.9, dist_params=(-1.0, -0.8))
+        @test c.spec.val == -0.9
+        @test c.spec.dist_params == (-1.0, -0.8)
         @test c.spec.direction === minimum
 
-        c = ADRIA.decision.Criterion(:heat_stress; val=0.9, dist_params=(0.8, 1.0))
-        @test c.spec.val == 0.9
-        @test c.spec.dist_params == (0.8, 1.0)
+        # The direction is the sign of the value; an override flips it
+        c = ADRIA.decision.Criterion(:heat_stress; val=0.5, dist_params=(0.0, 1.0))
+        @test c.spec.direction === maximum
+        # A zero value takes the direction of its range
+        @test ADRIA.decision.Criterion(
+            :coral_cover; val=0.0, dist_params=(0.0, 1.0)
+        ).spec.direction === maximum
+        @test ADRIA.decision.Criterion(:coral_cover; val=0.0).spec.direction === minimum
+        @test_throws ArgumentError ADRIA.decision.Criterion(
+            :heat_stress; direction=maximum
+        )
 
         @test_throws ArgumentError ADRIA.decision.Criterion(:not_a_criterion)
         @test_throws ArgumentError ADRIA.decision.Criterion(:heat_stress; name="Other")
