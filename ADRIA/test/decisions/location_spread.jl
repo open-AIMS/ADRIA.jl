@@ -181,7 +181,7 @@ end
         min_locs = 10  # select at least 10 locations
 
         # Make selecting a location that is close to other locations more important
-        ADRIA.fix_factor!(dom; iv_CAq_geographical_isolation=1.0)
+        ADRIA.fix_factor!(dom; iv_CAq_geographical_isolation=-1.0)  # negative: prefers lower isolation
 
         diversity_scores = cluster_diversity(loc_data.cluster_id)
         isolation_scores = geographical_isolation(loc_data.mean_to_neighbor)

@@ -6,7 +6,8 @@ const CRITERIA_SETS = Dict{
     _factor_expr(spec::NamedTuple, label::AbstractString)::Expr
 
 Expression `Factor(val; ...)` for the weight of a criterion. The factor name carries the
-intervention (`"<name> (<label>)"`) and the description states the direction in use.
+intervention (`"<name> (<label>)"`) and the description states the direction in use. The default `val` and
+`dist_params` carry the sign of the default direction: negative for `minimum`.
 
 # Arguments
 - `spec` : Spec of a [`Criterion`](@ref), including its catalog `name` and `description`.
@@ -16,15 +17,24 @@ intervention (`"<name> (<label>)"`) and the description states the direction in 
 `Expr` that evaluates to the `Param` of the weight.
 """
 function _factor_expr(spec::NamedTuple, label::AbstractString)::Expr
+    # The sign of a weight sets the direction (positive prefers higher values, negative
+    # lower), so a criterion whose catalog direction is `minimum` has a negative default
+    # `val` and range. Magnitudes are as in the catalog.
+    flip = spec.direction === minimum
+    val = flip ? -spec.val : spec.val
+    lo, hi = spec.dist_params[1], spec.dist_params[2]
+    dist_params = flip ? (-hi, -lo) : (lo, hi)
+    default_dir = flip ? "lower" : "higher"
     spec = merge(
         spec,
         (
             name="$(spec.name) ($label)",
-            description="$(spec.description) Prefers $(spec.direction === maximum ? "higher" : "lower") values."
+            dist_params=dist_params,
+            description="$(spec.description) The sign of the weight sets the direction (positive prefers higher values, negative prefers lower values) and 0 disables the criterion. Prefers $default_dir values by default."
         )
     )
     kw = [Expr(:kw, k, v) for (k, v) in pairs(spec) if k ∉ (:val, :bounds)]
-    return Expr(:call, :Factor, Expr(:parameters, kw...), spec.val)
+    return Expr(:call, :Factor, Expr(:parameters, kw...), val)
 end
 
 """

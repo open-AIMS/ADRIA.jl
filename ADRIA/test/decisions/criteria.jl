@@ -68,7 +68,7 @@ end
             @test collect(p.dist_params) == range
             @test p.direction === maximum
             @test startswith(p.name, "Outgoing Spread (")
-            @test endswith(p.description, "Prefers higher values.")
+            @test endswith(p.description, "Prefers higher values by default.")
         end
     end
 
@@ -76,8 +76,8 @@ end
         fog_depth = ADRIA.FogCriteriaWeights().iv_Fog_depth
         caq_depth = ADRIA.CAqCriteriaWeights().iv_CAq_depth
 
-        @test endswith(fog_depth.description, "Prefers lower values.")
-        @test endswith(caq_depth.description, "Prefers higher values.")
+        @test endswith(fog_depth.description, "Prefers lower values by default.")
+        @test endswith(caq_depth.description, "Prefers higher values by default.")
     end
 
     @testset "out_spread" begin
@@ -194,8 +194,8 @@ end
             defaults = ADRIA.decision.DecisionPreferences(W, dom)
 
             @test from_row.names == expected_names
-            @test from_row.weights ≈ expected_weights
-            @test from_cube.weights ≈ expected_weights
+            @test from_row.weights ≈ abs.(expected_weights)
+            @test from_cube.weights ≈ abs.(expected_weights)
             @test defaults.names == expected_names
             @test length(defaults.weights) == length(expected_names)
             @test all(d -> d === maximum || d === minimum, from_row.directions)
