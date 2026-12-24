@@ -180,9 +180,9 @@ end
         CAq_weights = ADRIA.component_params(ms, ADRIA.CAqCriteriaWeights).fieldname
         Fog_weights = ADRIA.component_params(ms, ADRIA.FogCriteriaWeights).fieldname
 
-        @test all(abs.(sum(Matrix(scens[:, CAq_weights]); dims=2) .- 1.0) .< 10e-6) ||
+        @test all(abs.(sum(abs, Matrix(scens[:, CAq_weights]); dims=2) .- 1.0) .< 10e-6) ||
             "Some coral aquaculture weights are not properly normalized."
-        @test all(abs.(sum(Matrix(scens[:, Fog_weights]); dims=2) .- 1.0) .< 10e-6) ||
+        @test all(abs.(sum(abs, Matrix(scens[:, Fog_weights]); dims=2) .- 1.0) .< 10e-6) ||
             "Some fogging weights are not properly normalized."
     end
 
