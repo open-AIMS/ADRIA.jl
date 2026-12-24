@@ -13,12 +13,13 @@ end
 """
 Definition of each known criterion: the label and description it has in every intervention,
 and its default weight (`val`) and range (`dist_params`). An intervention only overrides `val`
-and `dist_params`.
+(and `dist_params`, if it needs a narrower range).
 
 Weights are signed. The sign sets the direction of the criterion (a positive weight prefers
 higher values of the criterion, a negative weight prefers lower values, and 0 disables it) and
-the magnitude is its importance. `val` and `dist_params` therefore carry the default
-direction: they are negative for a criterion that prefers lower values by default (e.g.,
+the magnitude is its importance. Every criterion has the range `(-1.0, 1.0)`, so a scan can
+prefer either more or less of any criterion, not only more or none. `val` carries the default
+direction: it is negative for a criterion that prefers lower values by default (e.g.,
 `heat_stress`) and positive for one that prefers higher values (e.g., `depth`). The factor
 built from a [`Criterion`](@ref) has a `direction` (`maximum` or `minimum`) that is derived from
 the sign of `val`.
@@ -33,7 +34,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=-1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(-1.0, 0.0),
+        dist_params=(-1.0, 1.0),
         bounds=_heat_stress_bounds,
         name="Heat Stress",
         description="Importance of projected heat stress (DHW adjusted for depth) when selecting locations. Positive weights prefer locations with higher projected heat stress, negative weights prefer locations with lower projected heat stress."
@@ -42,7 +43,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(0.0, 1.0),
+        dist_params=(-1.0, 1.0),
         bounds=_in_connectivity_bounds,
         name="Incoming Connectivity",
         description="Importance of incoming connectivity (i.e., receiving larvae from other locations). Positive weights prefer locations with more incoming connectivity, negative weights prefer locations with less."
@@ -51,7 +52,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(0.0, 1.0),
+        dist_params=(-1.0, 1.0),
         bounds=_unit_bounds,
         name="Outgoing Connectivity",
         description="Importance of outgoing connectivity (i.e., providing larvae to other locations). Positive weights prefer locations with more outgoing connectivity, negative weights prefer locations with less."
@@ -60,7 +61,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(0.0, 1.0),
+        dist_params=(-1.0, 1.0),
         bounds=_unit_bounds,
         name="Outgoing Spread",
         description="Importance of how far larvae spread from a location through the connectivity network, ignoring self links and coral cover. Positive weights prefer locations from which larvae spread further, negative weights prefer locations from which they spread less far."
@@ -69,7 +70,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(0.0, 1.0),
+        dist_params=(-1.0, 1.0),
         bounds=_depth_bounds,
         name="Depth",
         description="Importance of the median depth (m) of a location. Positive weights prefer deeper locations, negative weights prefer shallower locations."
@@ -78,7 +79,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=-1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(-1.0, 0.0),
+        dist_params=(-1.0, 1.0),
         bounds=_coral_cover_bounds,
         name="Coral Cover",
         description="Importance of the current coral cover of a location. Positive weights prefer locations with higher coral cover (less available space), negative weights prefer locations with lower coral cover (more available space)."
@@ -87,7 +88,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=-0.5,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(-1.0, 0.0),
+        dist_params=(-1.0, 1.0),
         bounds=_unit_bounds,
         name="Juvenile Share",
         description="Importance of the share of coral cover that is juvenile, J / (J + A), rank-transformed among candidate locations (locations below a minimum total cover are given a neutral value). Positive weights prefer locations with a higher juvenile share, negative weights prefer locations with a lower juvenile share."
@@ -96,7 +97,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(0.0, 1.0),
+        dist_params=(-1.0, 1.0),
         bounds=_unit_bounds,
         name="Cluster Diversity",
         description="Importance of selecting locations from clusters that are under-represented. Positive weights prefer locations in more under-represented clusters, negative weights prefer locations in less under-represented clusters."
@@ -105,7 +106,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=-1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(-1.0, 0.0),
+        dist_params=(-1.0, 1.0),
         bounds=_unit_bounds,
         name="Geographical Isolation",
         description="Importance of how isolated a location is (its mean distance to its nearest neighbors, scaled so that 1 is the most isolated). Positive weights prefer more isolated locations, negative weights prefer less isolated locations."
@@ -114,7 +115,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(0.0, 1.0),
+        dist_params=(-1.0, 1.0),
         bounds=_unit_bounds,
         name="Geographical Spread",
         description="Importance of geographically spreading the selected locations: locations are ranked by Farthest Point Sampling, so the highest ranked ones cover the domain evenly. Positive weights prefer locations with a higher Farthest Point Sampling rank (a more even spread), negative weights prefer those with a lower rank."
@@ -123,7 +124,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
         val=1.0,
         ptype="continuous",
         dist=Uniform,
-        dist_params=(0.0, 1.0),
+        dist_params=(-1.0, 1.0),
         bounds=_unit_bounds,
         name="GBRMPA Zone",
         description="Importance of the GBRMPA zone of a location, scored by zone (see `set_gbrmpa_zone_scores!`). Positive weights prefer locations in higher-scored zones, negative weights prefer locations in lower-scored zones."
@@ -135,7 +136,7 @@ const CRITERIA_CATALOG = Dict{Symbol,NamedTuple}(
 
 Preferred direction of a criterion by default, from the sign of its default weight `val`:
 `minimum` (prefers lower values) if negative, otherwise `maximum`. A `val` of 0 has no effect
-whichever direction it takes, so the direction is then that of the range `dist_params`.
+whichever direction it takes, so the direction is then that of the range `dist_params` (`maximum` if it is symmetric).
 """
 function default_direction(val::Real, dist_params::Tuple)::Function
     val != 0 && return val < 0 ? minimum : maximum

@@ -13,14 +13,14 @@ end
         @test c.name == :heat_stress
         # The catalog is signed: lower-preferring criteria have negative values and ranges
         @test c.spec.val == -1.0
-        @test c.spec.dist_params == (-1.0, 0.0)
+        @test c.spec.dist_params == (-1.0, 1.0)
         @test c.spec.direction === minimum
         @test ADRIA.decision.Criterion(:depth).spec.direction === maximum
-        @test ADRIA.decision.Criterion(:depth).spec.dist_params == (0.0, 1.0)
+        @test ADRIA.decision.Criterion(:depth).spec.dist_params == (-1.0, 1.0)
 
         c = ADRIA.decision.Criterion(:heat_stress; val=-0.9, dist_params=(-1.0, -0.8))
         @test c.spec.val == -0.9
-        @test c.spec.dist_params == (-1.0, -0.8)
+        @test c.spec.dist_params == (-1.0, -0.8)  # an intervention may narrow the range
         @test c.spec.direction === minimum
 
         # The direction is the sign of the value; an override flips it
@@ -30,7 +30,10 @@ end
         @test ADRIA.decision.Criterion(
             :coral_cover; val=0.0, dist_params=(0.0, 1.0)
         ).spec.direction === maximum
-        @test ADRIA.decision.Criterion(:coral_cover; val=0.0).spec.direction === minimum
+        @test ADRIA.decision.Criterion(:coral_cover; val=0.0).spec.direction === maximum
+        @test ADRIA.decision.Criterion(
+            :coral_cover; val=0.0, dist_params=(-1.0, 0.0)
+        ).spec.direction === minimum
         @test_throws ArgumentError ADRIA.decision.Criterion(
             :heat_stress; direction=maximum
         )
@@ -71,9 +74,9 @@ end
 
     @testset "out_spread weights" begin
         for (W, val, range) in (
-            (ADRIA.CAqCriteriaWeights, 0.8, [0.2, 1.0]),
-            (ADRIA.FogCriteriaWeights, 1.0, [0.0, 1.0]),
-            (ADRIA.LvMCriteriaWeights, 0.8, [0.5, 1.0])
+            (ADRIA.CAqCriteriaWeights, 0.8, [-1.0, 1.0]),
+            (ADRIA.FogCriteriaWeights, 1.0, [-1.0, 1.0]),
+            (ADRIA.LvMCriteriaWeights, 0.8, [-1.0, 1.0])
         )
             weights = W()
             p = getfield(
@@ -219,7 +222,9 @@ end
         end
 
         prefs = ADRIA.decision.DecisionPreferences(ADRIA.CAqCriteriaWeights, dom, row)
-        @test prefs.directions[findfirst(==(:out_spread), prefs.names)] === maximum
+        # The sign of the sampled weight sets the direction (weights range over [-1, 1])
+        @test prefs.directions[findfirst(==(:out_spread), prefs.names)] ===
+            ADRIA.decision.weight_direction(row.iv_CAq_out_spread)
     end
 
     @testset "Guided setup fills out_spread in the decision matrix" begin
