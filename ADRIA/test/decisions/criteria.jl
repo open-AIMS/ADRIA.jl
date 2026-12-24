@@ -11,12 +11,29 @@ end
     @testset "Criterion" begin
         c = ADRIA.decision.Criterion(:heat_stress)
         @test c.name == :heat_stress
-        @test c.spec.val == 1.0
+        # The catalog is signed: lower-preferring criteria have negative values and ranges
+        @test c.spec.val == -1.0
+        @test c.spec.dist_params == (-1.0, 0.0)
+        @test c.spec.direction === minimum
+        @test ADRIA.decision.Criterion(:depth).spec.direction === maximum
+        @test ADRIA.decision.Criterion(:depth).spec.dist_params == (0.0, 1.0)
+
+        c = ADRIA.decision.Criterion(:heat_stress; val=-0.9, dist_params=(-1.0, -0.8))
+        @test c.spec.val == -0.9
+        @test c.spec.dist_params == (-1.0, -0.8)
         @test c.spec.direction === minimum
 
-        c = ADRIA.decision.Criterion(:heat_stress; val=0.9, dist_params=(0.8, 1.0))
-        @test c.spec.val == 0.9
-        @test c.spec.dist_params == (0.8, 1.0)
+        # The direction is the sign of the value; an override flips it
+        c = ADRIA.decision.Criterion(:heat_stress; val=0.5, dist_params=(0.0, 1.0))
+        @test c.spec.direction === maximum
+        # A zero value takes the direction of its range
+        @test ADRIA.decision.Criterion(
+            :coral_cover; val=0.0, dist_params=(0.0, 1.0)
+        ).spec.direction === maximum
+        @test ADRIA.decision.Criterion(:coral_cover; val=0.0).spec.direction === minimum
+        @test_throws ArgumentError ADRIA.decision.Criterion(
+            :heat_stress; direction=maximum
+        )
 
         @test_throws ArgumentError ADRIA.decision.Criterion(:not_a_criterion)
         @test_throws ArgumentError ADRIA.decision.Criterion(:heat_stress; name="Other")
@@ -68,7 +85,7 @@ end
             @test collect(p.dist_params) == range
             @test p.direction === maximum
             @test startswith(p.name, "Outgoing Spread (")
-            @test endswith(p.description, "Prefers higher values.")
+            @test endswith(p.description, "Prefers higher values by default.")
         end
     end
 
@@ -76,8 +93,8 @@ end
         fog_depth = ADRIA.FogCriteriaWeights().iv_Fog_depth
         caq_depth = ADRIA.CAqCriteriaWeights().iv_CAq_depth
 
-        @test endswith(fog_depth.description, "Prefers lower values.")
-        @test endswith(caq_depth.description, "Prefers higher values.")
+        @test endswith(fog_depth.description, "Prefers lower values by default.")
+        @test endswith(caq_depth.description, "Prefers higher values by default.")
     end
 
     @testset "out_spread" begin
@@ -194,8 +211,8 @@ end
             defaults = ADRIA.decision.DecisionPreferences(W, dom)
 
             @test from_row.names == expected_names
-            @test from_row.weights ≈ expected_weights
-            @test from_cube.weights ≈ expected_weights
+            @test from_row.weights ≈ abs.(expected_weights)
+            @test from_cube.weights ≈ abs.(expected_weights)
             @test defaults.names == expected_names
             @test length(defaults.weights) == length(expected_names)
             @test all(d -> d === maximum || d === minimum, from_row.directions)

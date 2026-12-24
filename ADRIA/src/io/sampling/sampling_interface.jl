@@ -338,12 +338,15 @@ Taking the quantiles from a Gamma distribution with α:=1 creates a uniform Diri
 - `G` : Gamma distribution (default: Gamma(α=1))
 
 # Returns
-Vector of values that sum to 1.
+Vector of values whose magnitudes sum to 1, with the signs of `p`.
 """
 function gamma_to_dirichlet(p; G=Gamma(1))
-    p = clamp.(p, eps(), prevfloat(1.0))
+    # The sign of a criteria weight sets its direction, so only the magnitude is transformed
+    # and the sign is restored afterwards. Exact zeros stay zero.
+    signs = sign.(p)
+    p = clamp.(abs.(p), eps(), prevfloat(1.0))
     gamma_samples = quantile.(G, p)
-    return gamma_samples ./ sum(gamma_samples)
+    return signs .* (gamma_samples ./ sum(gamma_samples))
 end
 
 """

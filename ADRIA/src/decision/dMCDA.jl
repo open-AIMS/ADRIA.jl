@@ -73,7 +73,8 @@ end
     mcda_normalize(x::DataFrame)::DataFrame
 
 Normalize a vector (wse/wsh), decision matrix, or weights for a scenario set for the
-purpose of MCDA.
+purpose of MCDA. The rows of a weights `DataFrame` are scaled to sum to 1 in magnitude, keeping
+the signs of the weights.
 """
 function mcda_normalize(x::Vector)::Vector
     return x ./ sum(x)
@@ -82,7 +83,11 @@ function mcda_normalize(x::Matrix)::Matrix
     return x ./ sqrt.(sum(x .^ 2; dims=1))
 end
 function mcda_normalize(x::DataFrame)::DataFrame
-    return x ./ sum(Matrix(x); dims=2)
+    # Criteria weights are signed (the sign sets the direction of the criterion), so rows
+    # are scaled so that their magnitudes sum to 1. Dividing by the signed sum would flip
+    # the sign of every weight in a row with a negative sum, and blow up weights of rows
+    # whose positive and negative weights nearly cancel.
+    return x ./ sum(abs, Matrix(x); dims=2)
 end
 
 """

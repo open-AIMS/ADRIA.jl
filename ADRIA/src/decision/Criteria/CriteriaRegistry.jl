@@ -6,7 +6,8 @@ const CRITERIA_SETS = Dict{
     _factor_expr(spec::NamedTuple, label::AbstractString)::Expr
 
 Expression `Factor(val; ...)` for the weight of a criterion. The factor name carries the
-intervention (`"<name> (<label>)"`) and the description states the direction in use.
+intervention (`"<name> (<label>)"`) and the description states the direction in use. The
+`val` and `dist_params` of `spec` are signed (see `CRITERIA_CATALOG`) and used as they are.
 
 # Arguments
 - `spec` : Spec of a [`Criterion`](@ref), including its catalog `name` and `description`.
@@ -16,11 +17,12 @@ intervention (`"<name> (<label>)"`) and the description states the direction in 
 `Expr` that evaluates to the `Param` of the weight.
 """
 function _factor_expr(spec::NamedTuple, label::AbstractString)::Expr
+    default_dir = spec.direction === minimum ? "lower" : "higher"
     spec = merge(
         spec,
         (
             name="$(spec.name) ($label)",
-            description="$(spec.description) Prefers $(spec.direction === maximum ? "higher" : "lower") values."
+            description="$(spec.description) A weight of 0 disables the criterion. Prefers $default_dir values by default."
         )
     )
     kw = [Expr(:kw, k, v) for (k, v) in pairs(spec) if k ∉ (:val, :bounds)]

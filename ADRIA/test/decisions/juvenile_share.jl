@@ -61,7 +61,7 @@ end
         # being worst on every criterion, which makes COCOSO scores degenerate (NaN/Inf).
         w = ADRIA.component_params(dom, ADRIA.CAqCriteriaWeights)
         ADRIA.fix_factor!(dom; Dict(Symbol(f) => 0.0 for f in w.fieldname)...)
-        ADRIA.fix_factor!(dom; iv_CAq_juvenile_share=0.9, iv_CAq_depth=0.1)
+        ADRIA.fix_factor!(dom; iv_CAq_juvenile_share=-0.9, iv_CAq_depth=0.1)  # negative: prefers low share
         sp = DecisionPreferences(ADRIA.CAqCriteriaWeights, dom)
 
         jsh = collect(range(0.5, 0.01; length=n_locs))

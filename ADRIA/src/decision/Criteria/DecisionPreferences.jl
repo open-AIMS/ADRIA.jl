@@ -31,19 +31,42 @@ matrix.
 """
 function DecisionPreferences(W::Type{<:DecisionWeights}, dom, params::YAXArray)
     w::DataFrame = component_params(dom, W)
-    return DecisionPreferences(
-        criterion_names(W), params[factors = At(string.(w.fieldname))], w.direction
+    return _signed_preferences(
+        criterion_names(W), Float64.(Array(params[factors = At(string.(w.fieldname))]))
     )
 end
 function DecisionPreferences(W::Type{<:DecisionWeights}, dom, params::DataFrameRow)
     w::DataFrame = component_params(dom, W)
-    return DecisionPreferences(
-        criterion_names(W), Float64.(collect(params[w.fieldname])), w.direction
+    return _signed_preferences(
+        criterion_names(W), Float64.(collect(params[w.fieldname]))
     )
 end
 function DecisionPreferences(W::Type{<:DecisionWeights}, dom)
     w::DataFrame = component_params(dom, W)
-    return DecisionPreferences(criterion_names(W), w.val, w.direction)
+    return _signed_preferences(criterion_names(W), Float64.(w.val))
+end
+
+"""
+    weight_direction(w::Real)::Function
+
+Direction of a criterion from the sign of its weight: `minimum` (prefers lower values) if `w`
+is negative, otherwise `maximum` (prefers higher values). A weight of 0 has no effect
+whichever direction it takes.
+"""
+weight_direction(w::Real)::Function = w < 0 ? minimum : maximum
+
+"""
+    _signed_preferences(names::Vector{Symbol}, signed_weights::Vector{Float64})::DecisionPreferences
+
+Preferences from signed criteria weights. The magnitude of each weight is its importance and
+its sign sets the direction of the criterion, see [`weight_direction`](@ref).
+"""
+function _signed_preferences(
+    names::Vector{Symbol}, signed_weights::Vector{Float64}
+)::DecisionPreferences
+    return DecisionPreferences(
+        names, abs.(signed_weights), Function[weight_direction(w) for w in signed_weights]
+    )
 end
 
 """
