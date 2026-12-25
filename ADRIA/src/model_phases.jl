@@ -20,6 +20,26 @@ const SELECTION_LVM = 2
 const SELECTION_CAQ = 3
 
 """
+    _any_overgrown(C_cover_t, idxs, areas)::Bool
+
+Whether the total cover (summed over groups and size classes) of any location in `idxs`
+exceeds its habitable area in `areas` (aligned with `idxs`). Allocation-free.
+"""
+function _any_overgrown(C_cover_t, idxs, areas)::Bool
+    @inbounds for (k, loc) in enumerate(idxs)
+        total = 0.0
+        for j in axes(C_cover_t, 2), i in axes(C_cover_t, 1)
+            total += C_cover_t[i, j, loc]
+        end
+        # Summation order differs from `loc_coral_cover`, so only gate on a clear margin;
+        # the caller repeats the exact check when this returns true
+        total > areas[k] * (1.0 - 1e-9) && return true
+    end
+
+    return false
+end
+
+"""
     _grow_corals!(C_cover, C_cover_t, recruitment, gs, tstep)
 
 Growth phase of a timestep: take the cover of `tstep - 1` into `C_cover_t` (absolute area),
@@ -44,6 +64,7 @@ function _grow_corals!(C_cover, C_cover_t, recruitment, gs, tstep::Int64)
         # Growth-constraint masks and caches
         agg_cover_above_threshold_mask, growth_threshold_mask_cache, cover_threshold_mask,
         relative_habitable_cover_cache, growth_constraints, net_growth_rates,
+        loc_cover_buffer,
 
         # Cover thresholds for the growth transition
         cover_transition_lb, cover_transition_ub,
@@ -60,8 +81,8 @@ function _grow_corals!(C_cover, C_cover_t, recruitment, gs, tstep::Int64)
     ) = gs
 
     # Convert cover to absolute values to use within CoralBlox model
-    C_cover_t[:, :, habitable_locs] .=
-        C_cover[tstep - 1, :, :, habitable_locs] .* habitable_loc_areas′
+    @views C_cover_t[:, :, habitable_loc_idxs] .=
+        C_cover[tstep - 1, :, :, habitable_loc_idxs] .* habitable_loc_areas′
 
     # To prevent overgrowth when adding recruitment to C_cover_t, set a threshold above
     # which recruits are either set to zero or rescaled.
@@ -70,22 +91,24 @@ function _grow_corals!(C_cover, C_cover_t, recruitment, gs, tstep::Int64)
     )
 
     # Settlers from t-1 grow into observable sizes.
-    C_cover_t[:, 1, habitable_locs] .+= recruitment
+    @views C_cover_t[:, 1, habitable_loc_idxs] .+= recruitment
 
     sum!(_recruitment_col_sum_2d, recruitment)
     habitable_max_projected_cover .=
         cache_habitable_max_projected_cover .+ _recruitment_col_sum
 
-    relative_habitable_cover_cache[habitable_locs] .=
-        loc_coral_cover(C_cover_t[:, :, habitable_locs]) ./
-        vec_abs_k[habitable_locs]
+    # Reduce the whole (contiguous) array: summing a view with an index vector associates
+    # the terms differently and changes results at the level of rounding error
+    sum!(reshape(loc_cover_buffer, 1, 1, :), C_cover_t)
+    @views relative_habitable_cover_cache[habitable_loc_idxs] .=
+        loc_cover_buffer[habitable_loc_idxs] ./ vec_abs_k[habitable_loc_idxs]
 
     # Growth constrains need to be calculated seperately for differen growth rates
     growth_threshold_mask_cache .=
         relative_habitable_cover_cache .>= cover_transition_ub
     for idx = 1:n_cb_calib_groups
         cover_threshold_mask .=
-            cb_calib_group_masks[:, idx] .&& growth_threshold_mask_cache
+            @view(cb_calib_group_masks[:, idx]) .&& growth_threshold_mask_cache
 
         # Only apply linear_extension_scale_factors to locations with high cover
         @views growth_constraints[cover_threshold_mask] .= linear_extension_scale_factors(
@@ -102,10 +125,10 @@ function _grow_corals!(C_cover, C_cover_t, recruitment, gs, tstep::Int64)
         cover_transition_lb <= relative_habitable_cover_cache <
         cover_transition_ub
     )
-    if sum(growth_threshold_mask_cache) > 0
+    if any(growth_threshold_mask_cache)
         for idx = 1:n_cb_calib_groups
             cover_threshold_mask .=
-                growth_threshold_mask_cache .&& cb_calib_group_masks[:, idx]
+                growth_threshold_mask_cache .&& @view(cb_calib_group_masks[:, idx])
             transition_scale =
                 (
                     relative_habitable_cover_cache[cover_threshold_mask] .-
@@ -135,7 +158,7 @@ function _grow_corals!(C_cover, C_cover_t, recruitment, gs, tstep::Int64)
     end
     growth_threshold_mask_cache .=
         relative_habitable_cover_cache .< cover_transition_lb
-    for idx = 1:n_cb_calib_groups
+    @views for idx = 1:n_cb_calib_groups
         cover_threshold_mask .=
             growth_threshold_mask_cache .&& cb_calib_group_masks[:, idx]
         growth_constraints[cover_threshold_mask] .= growth_acceleration.(
@@ -164,23 +187,25 @@ function _grow_corals!(C_cover, C_cover_t, recruitment, gs, tstep::Int64)
     end
 
     # Check if size classes are inappropriately out-growing habitable area
-    if any(loc_coral_cover(C_cover_t)[habitable_locs] .> habitable_loc_areas)
-        @warn "Cover outgrowing habitable area at tstep $tstep. Constraining."
-        outgrowing_locs_mask =
-            loc_coral_cover(C_cover_t)[habitable_locs] .> habitable_loc_areas
-        C_cover_t[:, :, outgrowing_locs_mask] .*=
-            reshape(
-                vec_abs_k[outgrowing_locs_mask] ./
-                loc_coral_cover(C_cover_t)[outgrowing_locs_mask],
-                (1, 1, count(outgrowing_locs_mask))
-            ) .* 0.999
+    if _any_overgrown(C_cover_t, habitable_loc_idxs, habitable_loc_areas)
+        # Cheap gate passed: repeat the exact check before acting
+        if any(loc_coral_cover(C_cover_t)[habitable_locs] .> habitable_loc_areas)
+            @warn "Cover outgrowing habitable area at tstep $tstep. Constraining."
+            outgrowing_locs_mask =
+                loc_coral_cover(C_cover_t)[habitable_locs] .> habitable_loc_areas
+            C_cover_t[:, :, outgrowing_locs_mask] .*=
+                reshape(
+                    vec_abs_k[outgrowing_locs_mask] ./
+                    loc_coral_cover(C_cover_t)[outgrowing_locs_mask],
+                    (1, 1, count(outgrowing_locs_mask))
+                ) .* 0.999
+        end
     end
 
     # Convert C_cover_t to relative values after CoralBlox was run
-    C_cover_t[:, :, habitable_locs] .= (
-        @view(C_cover_t[:, :, habitable_locs]) ./ habitable_loc_areas′
-    )
-    C_cover[tstep, :, :, habitable_locs] .= @view(C_cover_t[:, :, habitable_locs])
+    @views C_cover_t[:, :, habitable_loc_idxs] .=
+        C_cover_t[:, :, habitable_loc_idxs] ./ habitable_loc_areas′
+    @views C_cover[tstep, :, :, habitable_loc_idxs] .= C_cover_t[:, :, habitable_loc_idxs]
 
     return nothing
 end
@@ -254,7 +279,7 @@ function _reproduce!(
     # Snapshot juvenile tolerance after natural adaptation, before coral aquaculture modifies it.
     # This is the correct baseline for a_adapt enhancement: using the post-coral-aquaculture state
     # here would cause the enhancement to compound each deployment year.
-    c_mean_pre_CAq .= c_mean_t[:, JUVENILE_SIZE_CLASS, :]
+    c_mean_pre_CAq .= @view(c_mean_t[:, JUVENILE_SIZE_CLASS, :])
 
     # Reproduction
     # Calculates scope for coral fedundity for each size class and at each location
@@ -263,7 +288,7 @@ function _reproduce!(
         apply_allee_effect=apply_allee_effect
     )
 
-    for l = 1:n_locs
+    @views for l = 1:n_locs
         s = sum(fec_scope[:, l])
         if s > 0.0
             prop_fecundity[:, l] .= fec_scope[:, l] ./ s
@@ -272,8 +297,8 @@ function _reproduce!(
         end
     end
 
-    _loc_coral_cover .= loc_coral_cover(C_cover_t)
-    leftover_space_m² .= relative_leftover_space(_loc_coral_cover) .* vec_abs_k
+    sum!(reshape(_loc_coral_cover, 1, 1, :), C_cover_t)
+    leftover_space_m² .= max.(1.0 .- _loc_coral_cover, 0.0) .* vec_abs_k
 
     # Reset potential settlers to zero
     potential_settlers .= 0.0
@@ -321,7 +346,7 @@ function _apply_shading!(
 )
     # Shading
     # Apply regional cooling effect before selecting locations for coral aquaculture
-    dhw_t .= dhw_scen[tstep, :]  # subset of DHW for given timestep
+    dhw_t .= @view(dhw_scen[tstep, :])  # subset of DHW for given timestep
     if apply_Shd && Shd_decision_years[tstep]
         YShd[tstep, :] .= Shd
 
@@ -374,6 +399,7 @@ location cover used by the location selection.
 - `eff_dhw_base`, `eff_dhw_mix` : Factors of the depth attenuation of the DHW (see
     `effective_dhw_at_depth`).
 - `heat_stress_cap` : Cap of the DHW before the projection, `SimConstants.criteria_input_caps[:heat_stress]`.
+- `need_out_conn` : If `false`, the outgoing connectivity is not computed and is returned as zeros.
 
 # Returns
 The in and out connectivity strengths of the locations, for the decision matrices.
@@ -394,10 +420,13 @@ function _update_guided_state!(
     depth_med::AbstractVector{<:Real},
     eff_dhw_base::Float64,
     eff_dhw_mix::Float64,
-    heat_stress_cap::Float64
+    heat_stress_cap::Float64,
+    need_out_conn::Bool
 )::Tuple{Vector{Float64},Vector{Float64}}
     # Use modified projected DHW (may have been affected by shading)
-    dhw_p .= dhw_scen
+    # Only the planning window (`tstep:min(tstep + plan_horizon, tf)`) is read downstream
+    plan_rows = tstep:min(tstep + plan_horizon, tf)
+    @views dhw_p[plan_rows, :] .= dhw_scen[plan_rows, :]
     dhw_p[tstep, :] .= dhw_t
     dhw_projection .= weighted_projection(
         dhw_p, tstep, plan_horizon, tf;
@@ -408,11 +437,11 @@ function _update_guided_state!(
     # Determine connectivity strength weighting by area.
     # Accounts for strength of connectivity where there is low/no coral cover
     in_conn, out_conn, _ = connectivity_strength(
-        area_weighted_conn, vec(_loc_coral_cover), conn_cache
+        area_weighted_conn, vec(_loc_coral_cover), conn_cache; need_out_conn
     )
 
     # Calculate current location cover
-    current_loc_cover .= dropdims(sum(C_cover_t; dims=(1, 2)); dims=(1, 2))
+    sum!(reshape(current_loc_cover, 1, 1, :), C_cover_t)
 
     return in_conn, out_conn
 end
@@ -533,7 +562,7 @@ function _apply_larval_methods!(
         LvM_strategy, LvM_pref, LvM_decision_mat, LvM_min_iv_locs, depth_criteria,
 
         # Deployment settings and tracking
-        iv_LvM_N_settlers, last_LvM_deployment, YLvM,
+        iv_LvM_N_settlers, last_LvM_deployment, YLvM, LvM_is_periodic,
 
         # Colony sizes and areas
         colony_areas, _CAq_size_groups, vec_abs_k
@@ -574,8 +603,7 @@ function _apply_larval_methods!(
                     candidate_locs, LvM_share.target_locs
                 )
                 if isempty(share_candidate_locs)
-                    if ADRIA.decision.strategy_type(param_set, "iv_LvM") ==
-                        PeriodicStrategy
+                    if LvM_is_periodic
                         @warn """
                             tstep $tstep: Deployment with PeriodicStrategy on
                             $(length(LvM_share.target_locs)) reefs with weight
@@ -694,7 +722,7 @@ function _apply_coral_aquaculture!(
         CAq_strategy, CAq_pref, CAq_decision_mat, min_iv_locs, depth_criteria,
 
         # Deployment settings and tracking
-        CAq_volume, CAq_devices_per_m2, iv_CAq_last_deployment, YCAq,
+        CAq_volume, CAq_devices_per_m2, iv_CAq_last_deployment, YCAq, CAq_is_periodic,
 
         # Colony sizes and areas
         colony_areas, _CAq_size_groups, vec_abs_k,
@@ -739,8 +767,7 @@ function _apply_coral_aquaculture!(
                     candidate_locs, CAq_share.target_locs
                 )
                 if isempty(share_candidate_locs)
-                    if ADRIA.decision.strategy_type(param_set, "iv_CAq") ==
-                        PeriodicStrategy
+                    if CAq_is_periodic
                         @warn """
                             tstep $tstep: Deployment with PeriodicStrategy on
                             $(length(CAq_share.target_locs)) reefs with weight
@@ -917,7 +944,9 @@ function _apply_disturbances!(
     # Use pre-coral-aquaculture snapshot so that a_adapt enhancement is not compounded
     # into the reference year-over-year.
     if a_adapt_ref > 0
-        c_mean_reference[:, :, 2:end] .= c_mean_reference[:, :, 1:(end - 1)]
+        for k = size(c_mean_reference, 3):-1:2
+            @views c_mean_reference[:, :, k] .= c_mean_reference[:, :, k - 1]
+        end
     end
     c_mean_reference[:, :, 1] .= c_mean_pre_CAq
 

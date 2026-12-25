@@ -210,12 +210,32 @@ function weighted_projection(
 
     weight_total = n * (n + 1) / 2
     projection = zeros(size(env_slice, 2))
-    @inbounds for i = 1:n
-        weight = (n - i + 1) / weight_total
-        @views projection .+= weight .* min.(env_slice[i, :], cap) .^ 2
-    end
+    _accumulate_weighted_projection!(projection, env_slice, weight_total, Float64(cap))
 
     return sqrt.(projection)
+end
+
+"""
+Accumulate the linearly weighted (earlier timesteps weigh more) sum of squared, capped
+values of `env_slice` (rows: timesteps; columns: locations) into `projection`. Kept as its
+own function with concrete argument types so the loop cannot be affected by the
+inferability of the caller.
+"""
+function _accumulate_weighted_projection!(
+    projection::Vector{Float64},
+    env_slice::Matrix{Float64},
+    weight_total::Float64,
+    cap::Float64
+)::Nothing
+    n = size(env_slice, 1)
+    @inbounds for i = 1:n
+        weight = (n - i + 1) / weight_total
+        for j in eachindex(projection)
+            projection[j] += weight * min(env_slice[i, j], cap)^2
+        end
+    end
+
+    return nothing
 end
 
 """

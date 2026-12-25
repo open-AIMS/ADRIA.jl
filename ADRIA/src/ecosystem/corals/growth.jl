@@ -123,7 +123,7 @@ function fecundity_scope!(
 )::Nothing where {T<:Float64}
     ae_coef = 0.0
     for loc in axes(C_cover_t, 3)
-        ae_coef = apply_allee_effect ? allee_effect(sum(C_cover_t[:, :, loc])) : 1.0
+        ae_coef = apply_allee_effect ? allee_effect(sum(@view(C_cover_t[:, :, loc]))) : 1.0
         for grp in axes(C_cover_t, 1)
             for sz in axes(C_cover_t, 2)
                 @views fec_groups[grp, loc] +=
@@ -333,4 +333,6 @@ function constrain_recruitment!(
             recruits_scale_factor', n_groups
         )
     end
+
+    return nothing
 end

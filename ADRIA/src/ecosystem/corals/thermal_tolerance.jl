@@ -561,15 +561,19 @@ function settler_DHW_tolerance!(
     settlers::AbstractMatrix{F},
     fecundity_per_m²::AbstractMatrix{F},
     h²::F,
-    tol_ceil::AbstractArray{F,3}
+    tol_ceil::AbstractArray{F,3};
+    fecund_idx_per_group::Vector{Vector{Int64}}=[
+        findall(fecundity_per_m²[grp, :] .> 0.0) for grp in axes(c_mean_t_1, 1)
+    ],
+    sink_loc_ids::Vector{Int64}=findall(k_area .> 0.0)
 )::Nothing where {F<:Float64}
     groups, _, locs = axes(c_mean_t_1)
     n_groups = length(groups)
     n_locs = length(locs)
 
-    # Use Breeder's equation to calculate mean heat tolerance of offspring for each loc/grp
     # Reproductive size classes differ between functional groups
-    fecund_idx_per_group = [findall(fecundity_per_m²[grp, :] .> 0.0) for grp in groups]
+    # (`fecund_idx_per_group` and `sink_loc_ids` are loop-invariant: callers running many
+    # timesteps should pass them in to avoid recomputing them each step)
     max_n_fecund = maximum(length, fecund_idx_per_group)
     c_mean_settlers = zeros(n_groups, n_locs)       # will be the next c_mean_t[:,1,:]
 
@@ -600,11 +604,6 @@ function settler_DHW_tolerance!(
             c_mean_settlers[grp, loc] = StatsBase.mean(c_mean_per_size, w)
         end
     end
-
-    sink_loc_ids::Vector{Int64} = findall(k_area .> 0.0)
-
-    # Number of reproductive size classes for each group
-    n_reproductive::Vector{Int64} = vec(sum(fecundity_per_m² .> 0.0; dims=2))
 
     rows = rowvals(tp)
     vals = nonzeros(tp)

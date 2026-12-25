@@ -254,6 +254,75 @@ function connectivity_strength(
     return (in_conn=C1, out_conn=C2, network=g)
 end
 
+_same_sparsity(::AbstractMatrix, ::AbstractMatrix) = false
+function _same_sparsity(a::SparseMatrixCSC, b::SparseMatrixCSC)
+    return size(a) == size(b) && a.colptr == b.colptr && a.rowval == b.rowval
+end
+
+"""
+    _sparse_connectivity_strength!(area_weighted_conn, cover, conn_cache)::NamedTuple
+
+Same result as the generic method of `connectivity_strength` with the default centrality
+methods, for sparse matrices sharing one sparsity pattern (`conn_cache` is a `copy` of
+`area_weighted_conn`). The stored values are scaled in place, and the in-degree and
+eigenvector centralities are taken from `conn_cache` directly, without building a graph.
+With `need_out_conn=false` the eigenvector solve is skipped and `out_conn` is all zeros.
+"""
+function _sparse_connectivity_strength!(
+    area_weighted_conn::SparseMatrixCSC,
+    cover::Vector{<:Union{Float32,Float64}},
+    conn_cache::SparseMatrixCSC{Float64};
+    need_out_conn::Bool=true
+)::NamedTuple
+    src = nonzeros(area_weighted_conn)
+    dst = nonzeros(conn_cache)
+    rows = rowvals(area_weighted_conn)
+    # An implicit zero never raises the maximum above zero, so the stored values suffice
+    max_conn = 0.0
+    @inbounds for k in eachindex(src)
+        v = src[k] * cover[rows[k]]
+        dst[k] = v
+        max_conn = max(max_conn, v)
+    end
+    if max_conn > 0.0
+        dst ./= max_conn
+    end
+
+    n = size(conn_cache, 1)
+    colptr = conn_cache.colptr
+    C1 = zeros(Float64, size(conn_cache, 2))
+    @inbounds for j in eachindex(C1)
+        c = 0
+        for k in colptr[j]:(colptr[j + 1] - 1)
+            c += !iszero(dst[k])
+        end
+        C1[j] = c
+    end
+    n > 1 && (C1 ./= (n - 1))
+
+    if !need_out_conn
+        # Nothing reads `out_conn` (its criterion weight is zero in every intervention), and
+        # the eigenvector solve is the costliest part of the step
+        return (in_conn=C1, out_conn=zeros(Float64, n), network=nothing)
+    end
+
+    C2 = try
+        _, Q = Graphs.LinAlg.eigs(
+            conn_cache; which=Graphs.LinAlg.LM(), nev=1, v1=ones(Float64, n)
+        )
+        abs.(vec(Q))
+    catch
+        copy(C1)
+    end
+
+    max_C2 = maximum(C2)
+    if max_C2 > 0.0
+        C2 = C2 ./ max_C2
+    end
+
+    return (in_conn=C1, out_conn=C2, network=nothing)
+end
+
 """
     connectivity_strength(area_weighted_conn::AbstractMatrix{Float64}, cover::Vector{Float64}, conn_cache::AbstractMatrix{Float64})::NamedTuple
 
@@ -278,8 +347,17 @@ function connectivity_strength(
     cover::Vector{<:Union{Float32,Float64}},
     conn_cache::AbstractMatrix{Float64};
     in_method=custom_indegree_centrality,
-    out_method=deterministic_eigenvector_centrality
+    out_method=deterministic_eigenvector_centrality,
+    need_out_conn::Bool=true
 )::NamedTuple
+    if in_method === custom_indegree_centrality &&
+        out_method === deterministic_eigenvector_centrality &&
+        _same_sparsity(area_weighted_conn, conn_cache)
+        return _sparse_connectivity_strength!(
+            area_weighted_conn, cover, conn_cache; need_out_conn
+        )
+    end
+
     # Accounts for cases where there is no coral cover
     conn_cache .= (area_weighted_conn .* cover)
     max_conn = maximum(conn_cache)
