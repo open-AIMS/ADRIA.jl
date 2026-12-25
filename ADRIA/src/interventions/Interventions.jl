@@ -386,7 +386,8 @@ function setup_guided_intervention(
     weights_type::Type{<:decision.DecisionWeights},
     target_locs::Vector{String},
     is_intervention::Bool,
-    build_strategy::Function
+    build_strategy::Function;
+    spread_cache::Union{Nothing,Dict{BitVector,Vector{Float64}}}=nothing
 )
     # Remove locations that cannot support corals or are out of depth bounds
     # from consideration
@@ -409,7 +410,15 @@ function setup_guided_intervention(
     # number of locations, so it is skipped when the criterion has no weight.
     spread_weight = pref.weights[findfirst(==(:geographical_spread), pref.names)]
     spread_scores = if spread_weight > 0.0
-        decision.geographical_spread(centroids(domain.loc_data[valid_locs_mask, :]))
+        # The scores depend only on the valid locations, which are often the same for all
+        # interventions of a scenario, so they are computed once per scenario if a cache is given
+        get!(
+            () -> decision.geographical_spread(
+                centroids(domain.loc_data[valid_locs_mask, :])
+            ),
+            isnothing(spread_cache) ? Dict{BitVector,Vector{Float64}}() : spread_cache,
+            copy(valid_locs_mask)
+        )
     else
         zeros(count(valid_locs_mask))
     end

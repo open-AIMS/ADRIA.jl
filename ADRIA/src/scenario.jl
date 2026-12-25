@@ -813,17 +813,19 @@ function run_model(
     Shd_locs_mask::BitVector = domain.loc_ids .∈ [domain.Shd_target_locations]
 
     if is_guided
+        # Geographical spread scores, shared by the interventions with the same valid locations
+        spread_cache = Dict{BitVector,Vector{Float64}}()
         CAq_pref, CAq_decision_mat, CAq_strategy = setup_guided_intervention(
             domain, param_set, depth_criteria, CAqCriteriaWeights, CAq_t_locs, is_CAq,
-            build_CAq_strategy
+            build_CAq_strategy; spread_cache
         )
         Fog_pref, Fog_decision_mat, Fog_strategy = setup_guided_intervention(
             domain, param_set, depth_criteria, FogCriteriaWeights,
-            domain.Fog_target_locations, is_fogging, build_Fog_strategy
+            domain.Fog_target_locations, is_fogging, build_Fog_strategy; spread_cache
         )
         LvM_pref, LvM_decision_mat, LvM_strategy = setup_guided_intervention(
             domain, param_set, depth_criteria, LvMCriteriaWeights, LvM_t_locs,
-            is_LvM, build_LvM_strategy
+            is_LvM, build_LvM_strategy; spread_cache
         )
     else
         # Only used by guided selection; defined so they can be passed to the phases

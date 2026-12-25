@@ -251,4 +251,71 @@ end
                 ADRIA.location_out_spread(dom)[valid]
         end
     end
+
+    @testset "Spread scores are shared between interventions through spread_cache" begin
+        weighted_dom = ADRIA_DOM_45
+        scens = ADRIA.sample_selection(weighted_dom, 2^2)
+        # Set the weights here instead of with `fix_factor!`: sampling zeroes the weights of an
+        # intervention that is switched off in a scenario (fogging or larval methods), and which
+        # scenarios those are changes from run to run
+        for iv in ("CAq", "Fog", "LvM")
+            scens[!, "iv_$(iv)_geographical_spread"] .= 1.0
+        end
+        cube = ADRIA.DataCube(
+            Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
+        )
+        params = cube[1, :]
+        all_locs = String.(weighted_dom.loc_ids)
+        depth_ok = BitVector(isodd.(1:length(all_locs)))
+        weights = (
+            ADRIA.CAqCriteriaWeights, ADRIA.FogCriteriaWeights, ADRIA.LvMCriteriaWeights
+        )
+
+        cache = Dict{BitVector,Vector{Float64}}()
+        for W in weights
+            pref, dm, _ = ADRIA.setup_guided_intervention(
+                weighted_dom, params, depth_ok, W, all_locs, false, identity
+            )
+            cached_pref, cached_dm, _ = ADRIA.setup_guided_intervention(
+                weighted_dom, params, depth_ok, W, all_locs, false, identity;
+                spread_cache=cache
+            )
+
+            # The cache changes nothing about the result
+            @test cached_dm.data == dm.data
+            @test cached_pref.weights == pref.weights
+            @test pref.weights[findfirst(==(:geographical_spread), pref.names)] > 0.0 ||
+                "$W has no weight on geographical_spread"
+        end
+
+        # All three interventions have the same valid locations, so one entry is shared
+        valid = (weighted_dom.loc_data.k .> 0.0) .& depth_ok
+        @test length(cache) == 1
+        @test cache[valid] == ADRIA.decision.geographical_spread(
+            ADRIA.centroids(weighted_dom.loc_data[valid, :])
+        )
+
+        # Different valid locations get their own scores
+        fewer = depth_ok .& BitVector(1:length(all_locs) .> 4)
+        _, dm_fewer, _ = ADRIA.setup_guided_intervention(
+            weighted_dom, params, fewer, ADRIA.CAqCriteriaWeights, all_locs, false,
+            identity; spread_cache=cache
+        )
+        @test length(cache) == 2
+        @test size(dm_fewer.data, 1) == count((weighted_dom.loc_data.k .> 0.0) .& fewer)
+
+        # The scores are not computed (or cached) if the criterion has no weight
+        unweighted_dom = ADRIA_DOM_45
+        scens = ADRIA.sample_selection(unweighted_dom, 2^2)
+        scens[!, "iv_CAq_geographical_spread"] .= 0.0
+        cube = ADRIA.DataCube(
+            Matrix(scens); scenarios=1:DataFrames.nrow(scens), factors=names(scens)
+        )
+        empty_cache = Dict{BitVector,Vector{Float64}}()
+        ADRIA.setup_guided_intervention(
+            unweighted_dom, cube[1, :], depth_ok, ADRIA.CAqCriteriaWeights, all_locs,
+            false, identity; spread_cache=empty_cache
+        )
+        @test isempty(empty_cache)
+    end
 end
