@@ -415,9 +415,9 @@ version = "0.6.4"
 
 [[deps.CoralBlox]]
 deps = ["DataStructures"]
-git-tree-sha1 = "f737abcbc41ce2fe9ecc9847895162717363849a"
+git-tree-sha1 = "f13f5b670ec081e6ff9f27f88bf9088d370562d1"
 uuid = "f00a6e10-004a-11ef-3676-67ec635bc1a2"
-version = "1.2.0"
+version = "1.2.1"
 
     [deps.CoralBlox.extensions]
     CoralBloxPlotExt = "Makie"
