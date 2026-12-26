@@ -2,7 +2,7 @@
 
 julia_version = "1.13.4"
 manifest_format = "2.1"
-project_hash = "b17ea98da878f3e2371eac5d4004b42d0618233b"
+project_hash = "fc67ca32f3b0519e75c911f14381ee4c3df3e6e1"
 
 [[deps.ADRIA]]
 deps = ["ADRIAIndicators", "ADRIAinterfaces", "ArchGDAL", "Bootstrap", "CSV", "Clustering", "Combinatorics", "CoralBlox", "CpuId", "DataFrames", "DataStructures", "Dates", "DimensionalData", "Distances", "Distributed", "Distributions", "FileIO", "GDAL_jll", "GeoDataFrames", "GeoFormatTypes", "GeoInterface", "Glob", "Graphs", "ImageIO", "Interpolations", "JMcDM", "JSON", "LERC_jll", "LinearAlgebra", "Logging", "ModelParameters", "NetCDF", "OnlineStats", "OrderedCollections", "Pkg", "PkgVersion", "PrecompileTools", "Printf", "ProgressMeter", "QuasiMonteCarlo", "Random", "Reexport", "RelocatableFolders", "Serialization", "Setfield", "SimpleWeightedGraphs", "SparseArrays", "SpecialFunctions", "StaticArrays", "Statistics", "StatsBase", "StatsFuns", "TOML", "YAXArrays", "Zarr"]
@@ -456,10 +456,10 @@ version = "0.6.4"
 
 [[deps.CoralBlox]]
 deps = ["DataStructures"]
-git-tree-sha1 = "f737abcbc41ce2fe9ecc9847895162717363849a"
+git-tree-sha1 = "f13f5b670ec081e6ff9f27f88bf9088d370562d1"
 registries = "General"
 uuid = "f00a6e10-004a-11ef-3676-67ec635bc1a2"
-version = "1.2.0"
+version = "1.2.1"
 
     [deps.CoralBlox.extensions]
     CoralBloxPlotExt = "Makie"
