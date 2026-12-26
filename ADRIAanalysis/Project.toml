@@ -32,7 +32,7 @@ ADRIA = {path = "../ADRIA"}
 ADRIAanalysisRulesExt = ["SIRUS", "MLJ"]
 
 [compat]
-ADRIA = "0.21"
+ADRIA = "0.22"
 Bootstrap = "2"
 Clustering = "0.15"
 DataEnvelopmentAnalysis = "0.9"
