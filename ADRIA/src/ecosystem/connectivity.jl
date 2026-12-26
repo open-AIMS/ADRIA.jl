@@ -329,7 +329,7 @@ function _sparse_connectivity_strength!(
 end
 
 """
-    connectivity_strength(area_weighted_conn::AbstractMatrix{Float64}, cover::Vector{Float64}, conn_cache::AbstractMatrix{Float64})::NamedTuple
+    connectivity_strength(area_weighted_conn::AbstractMatrix{<:Union{Float32,Float64}}, cover::Vector{<:Union{Float32,Float64}}, conn_cache::AbstractMatrix{Float64}; in_method, out_method, need_out_conn=true)::NamedTuple
 
 Determine in/out degree centralities for all nodes.
 
@@ -339,12 +339,15 @@ Determine in/out degree centralities for all nodes.
 - `conn_cache` : Cache matrix of same size as TP_base to hold intermediate values
 - `in_method` : Centrality method used to determine incoming connectivity
 - `out_method` : Centrality method used to determine outgoing connectivity
+- `need_out_conn` : If `false`, the eigenvector solve is skipped on the sparse fast path and
+    `out_conn` is all zeros
 
 # Returns
 NamedTuple:
 - `in_conn` : Incoming connectivity of each location, the number of non-zero links into it
     divided by the number of other locations
 - `out_conn` : Outgoing connectivity of each location, scaled so that the maximum is 1
+    (all zeros if `need_out_conn=false` on the sparse fast path)
 - `network` : Generated graph network, or `nothing` when the sparse fast path is taken (the
     default centrality methods with `area_weighted_conn` and `conn_cache` sharing one
     sparsity pattern), as no graph is built there
