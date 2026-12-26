@@ -22,7 +22,7 @@ version = "0.2.1"
 deps = ["ADRIA", "Bootstrap", "Clustering", "DataEnvelopmentAnalysis", "DataFrames", "Distances", "Distributions", "HypothesisTests", "Logging", "PrecompileTools", "Random", "StableRNGs", "StaticArrays", "Statistics", "StatsBase", "YAXArrays"]
 path = "../../../ADRIAanalysis"
 uuid = "bc4d0ea8-6565-4397-854d-28474bf8c6b3"
-version = "0.2.0"
+version = "0.2.1"
 weakdeps = ["MLJ", "SIRUS"]
 
     [deps.ADRIAanalysis.extensions]
@@ -42,7 +42,7 @@ weakdeps = ["Test"]
 deps = ["ADRIA", "ArchGDAL", "DataFrames", "DimensionalData", "Distances", "Distributions", "GeoFormatTypes", "GeoInterface", "Graphs", "ImageIO", "NaturalEarth", "OrderedCollections", "PrecompileTools", "Printf", "Random", "Reexport", "SimpleWeightedGraphs", "SparseArrays", "Statistics", "StatsBase", "YAXArrays"]
 path = "../../../ADRIAviz"
 uuid = "a7bb1955-b5ed-4954-ba3d-ac9734139a95"
-version = "0.2.0"
+version = "0.2.1"
 weakdeps = ["GeoMakie", "GraphMakie", "Makie", "PlotlyBase", "PlotlyKaleido"]
 
     [deps.ADRIAviz.extensions]
