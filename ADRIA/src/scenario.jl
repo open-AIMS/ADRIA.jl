@@ -813,17 +813,19 @@ function run_model(
     Shd_locs_mask::BitVector = domain.loc_ids .∈ [domain.Shd_target_locations]
 
     if is_guided
+        # Geographical spread scores, shared by the interventions with the same valid locations
+        spread_cache = Dict{BitVector,Vector{Float64}}()
         CAq_pref, CAq_decision_mat, CAq_strategy = setup_guided_intervention(
             domain, param_set, depth_criteria, CAqCriteriaWeights, CAq_t_locs, is_CAq,
-            build_CAq_strategy
+            build_CAq_strategy; spread_cache
         )
         Fog_pref, Fog_decision_mat, Fog_strategy = setup_guided_intervention(
             domain, param_set, depth_criteria, FogCriteriaWeights,
-            domain.Fog_target_locations, is_fogging, build_Fog_strategy
+            domain.Fog_target_locations, is_fogging, build_Fog_strategy; spread_cache
         )
         LvM_pref, LvM_decision_mat, LvM_strategy = setup_guided_intervention(
             domain, param_set, depth_criteria, LvMCriteriaWeights, LvM_t_locs,
-            is_LvM, build_LvM_strategy
+            is_LvM, build_LvM_strategy; spread_cache
         )
     else
         # Only used by guided selection; defined so they can be passed to the phases
@@ -879,6 +881,17 @@ function run_model(
     ## Update ecological parameters based on intervention option
     # Pre-calculate proportion of survivers from wave stress
     # Sw_t = wave_damage!(cache.wave_damage, wave_scen, corals.wavemort90, n_species)
+
+    # Outgoing connectivity feeds only the `out_connectivity` criterion. A criterion with
+    # (near) zero weight is removed before ranking, so the per-step eigenvector solve is only
+    # needed if some intervention gives it weight.
+    need_out_conn = any(
+        p -> begin
+            i = isnothing(p) ? nothing : findfirst(==(:out_connectivity), p.names)
+            !isnothing(i) && p.weights[i] >= decision.ZERO_WEIGHT_TOL
+        end,
+        (CAq_pref, Fog_pref, LvM_pref)
+    )
 
     area_weighted_conn = sparse(conn .* vec_abs_k)
     conn_cache = copy(area_weighted_conn)
@@ -971,6 +984,7 @@ function run_model(
 
     # Growth constraints and acceleration caches and masks
     relative_habitable_cover_cache = zeros(n_locs)
+    loc_cover_buffer = zeros(n_locs)
     growth_threshold_mask_cache::BitVector = trues(n_locs)
     cover_threshold_mask::BitVector = falses(n_locs)
     cache_habitable_max_projected_cover = copy(habitable_max_projected_cover)
@@ -1008,6 +1022,10 @@ function run_model(
 
     cover_transition_lb = 0.05
     cover_transition_ub = 0.80
+
+    # Loop-invariant index sets used by `settler_DHW_tolerance!`
+    _fecund_idx_per_group = [findall(fecundity_per_m²[grp, :] .> 0.0) for grp = 1:n_groups]
+    _sink_loc_ids = findall(vec_abs_k .> 0.0)
 
     # Preallocate per-timestep buffers to avoid repeated allocation in the hot loop
     Δcover_loss_proportion = zeros(n_locs)
@@ -1049,6 +1067,7 @@ function run_model(
         # Growth-constraint masks and caches
         agg_cover_above_threshold_mask, growth_threshold_mask_cache, cover_threshold_mask,
         relative_habitable_cover_cache, growth_constraints, net_growth_rates,
+        loc_cover_buffer,
 
         # Cover thresholds for the growth transition
         cover_transition_lb, cover_transition_ub,
@@ -1098,6 +1117,7 @@ function run_model(
 
         # Deployment settings and tracking
         iv_LvM_N_settlers, last_LvM_deployment, YLvM,
+        LvM_is_periodic=is_periodic(param_set[At("iv_LvM_strategy")]),
 
         # Colony sizes and areas
         colony_areas, _CAq_size_groups, vec_abs_k
@@ -1108,6 +1128,7 @@ function run_model(
 
         # Deployment settings and tracking
         CAq_volume, CAq_devices_per_m2, iv_CAq_last_deployment, YCAq,
+        CAq_is_periodic=is_periodic(param_set[At("iv_CAq_strategy")]),
 
         # Colony sizes and areas
         colony_areas, _CAq_size_groups, vec_abs_k,
@@ -1175,7 +1196,7 @@ function run_model(
                 area_weighted_conn, _loc_coral_cover, conn_cache,
                 C_cover_t, plan_horizon, tf, tstep,
                 loc_data.depth_med, eff_dhw_base, eff_dhw_mix,
-                sim_params.criteria_input_caps[:heat_stress]
+                sim_params.criteria_input_caps[:heat_stress], need_out_conn
             )
         end
 
@@ -1222,7 +1243,9 @@ function run_model(
             recruitment,
             fecundity_per_m²,
             param_set[At("heritability")],
-            c_mean_tol_ceil
+            c_mean_tol_ceil;
+            fecund_idx_per_group=_fecund_idx_per_group,
+            sink_loc_ids=_sink_loc_ids
         )
 
         # Coral aquaculture
