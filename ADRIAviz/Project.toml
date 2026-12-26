@@ -42,7 +42,7 @@ ADRIAvizPlotlyExt = ["PlotlyBase"]
 ADRIAvizPlotlyKaleidoExt = ["PlotlyBase", "PlotlyKaleido"]
 
 [compat]
-ADRIA = "0.21"
+ADRIA = "0.22"
 ArchGDAL = "0.10"
 DataFrames = "1"
 DimensionalData = "0.30"
