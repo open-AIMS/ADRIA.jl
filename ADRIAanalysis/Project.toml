@@ -1,6 +1,6 @@
 name = "ADRIAanalysis"
 uuid = "bc4d0ea8-6565-4397-854d-28474bf8c6b3"
-version = "0.2.0"
+version = "0.2.1"
 authors = ["Takuya Iwanaga"]
 
 [deps]
@@ -32,7 +32,7 @@ ADRIA = {path = "../ADRIA"}
 ADRIAanalysisRulesExt = ["SIRUS", "MLJ"]
 
 [compat]
-ADRIA = "0.22"
+ADRIA = "0.19, 0.20, 0.21, 0.22"
 Bootstrap = "2"
 Clustering = "0.15"
 DataEnvelopmentAnalysis = "0.9"
