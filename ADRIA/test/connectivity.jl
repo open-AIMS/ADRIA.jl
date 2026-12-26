@@ -78,6 +78,15 @@ end
         @test isequal(fast.in_conn, generic.in_conn)
         @test isequal(fast.out_conn, generic.out_conn)
         @test isnothing(fast.network)
+        # `isequal` treats NaN as equal to NaN, so rule out NaN agreeing vacuously
+        @test !any(isnan, fast.in_conn)
+        @test !any(isnan, fast.out_conn)
+    end
+
+    @testset "Rejects a cover of the wrong length" begin
+        @test_throws DimensionMismatch ADRIA.connectivity_strength(
+            area_weighted, rand(rng, n - 1), copy(area_weighted)
+        )
     end
 
     @testset "Scales the cache in place and leaves the input alone" begin

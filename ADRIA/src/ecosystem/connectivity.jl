@@ -277,9 +277,14 @@ function _sparse_connectivity_strength!(
     src = nonzeros(area_weighted_conn)
     dst = nonzeros(conn_cache)
     rows = rowvals(area_weighted_conn)
+    size(area_weighted_conn, 1) == length(cover) || throw(
+        DimensionMismatch(
+            "cover has length $(length(cover)), expected $(size(area_weighted_conn, 1))"
+        )
+    )
     # An implicit zero never raises the maximum above zero, so the stored values suffice
     max_conn = 0.0
-    @inbounds for k in eachindex(src)
+    @inbounds for k in 1:nnz(area_weighted_conn)
         v = src[k] * cover[rows[k]]
         dst[k] = v
         max_conn = max(max_conn, v)
@@ -340,7 +345,9 @@ NamedTuple:
 - `in_conn` : Incoming connectivity of each location, the number of non-zero links into it
     divided by the number of other locations
 - `out_conn` : Outgoing connectivity of each location, scaled so that the maximum is 1
-- `network` : Generated graph network
+- `network` : Generated graph network, or `nothing` when the sparse fast path is taken (the
+    default centrality methods with `area_weighted_conn` and `conn_cache` sharing one
+    sparsity pattern), as no graph is built there
 """
 function connectivity_strength(
     area_weighted_conn::AbstractMatrix{<:Union{Float32,Float64}},

@@ -284,8 +284,8 @@ end
             # The cache changes nothing about the result
             @test cached_dm.data == dm.data
             @test cached_pref.weights == pref.weights
-            @test pref.weights[findfirst(==(:geographical_spread), pref.names)] > 0.0 ||
-                "$W has no weight on geographical_spread"
+            # The cache is only exercised if this intervention weights geographical spread
+            @test pref.weights[findfirst(==(:geographical_spread), pref.names)] > 0.0
         end
 
         # All three interventions have the same valid locations, so one entry is shared
