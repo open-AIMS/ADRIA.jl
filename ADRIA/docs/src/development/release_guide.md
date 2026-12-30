@@ -78,6 +78,31 @@ See Julia Registrator usage notes [here](https://github.com/JuliaComputing/Regis
     released.
 
 
+## Releasing ADRIAanalysis and ADRIAviz after a new ADRIA release
+
+Users of the registry only see the `ADRIA` compat of the *registered* ADRIAanalysis and
+ADRIAviz versions, so each new ADRIA release needs a compat change and a new patch
+release of both. Most of this is automated:
+
+1. Release ADRIA as above and wait for it to be registered in General (AutoMerge waits 15
+   minutes for new versions of existing packages) and tagged by TagBot.
+2. The weekly CompatHelper workflow (`CompatHelper.yml`, or run it manually) opens one PR
+   per package that adds the new ADRIA version to the `ADRIA` compat entry and bumps the
+   package's patch version (`bump_version`). CI runs against the in-tree ADRIA (`[sources]`),
+   so it does not check the registered ADRIA; review the diff and merge.
+   The manifests' own-version lines are not updated by CompatHelper. Update them in a
+   follow-up commit if needed, as for a manual bump.
+3. Run the "RegisterSubpackage" workflow (Actions tab, `main` branch) once per package,
+   selecting ADRIAanalysis, then ADRIAviz. It comments `@JuliaRegistrator register subdir=<package>`
+   on the head of `main`, which is the manual step 9 above. Alternatively post that comment
+   yourself on the merge commit, with release notes.
+4. When the General registry PRs are merged (AutoMerge, ~15 minutes after the registry PR is
+   opened if all guidelines pass), TagBot creates the `<package>-v<version>` tags and releases
+   (`TagBot.yml` has one job per package and needs no changes).
+
+If a PR needs a minor or major version instead, edit the version in the PR before merging.
+CompatHelper bumps the patch version for 0.x packages and the minor version for 1.x.
+
 ## Development Release
 
 Development releases provide users with the most recent "working" version and may still have some known bugs.
