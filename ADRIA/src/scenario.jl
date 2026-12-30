@@ -1245,7 +1245,8 @@ function run_model(
             param_set[At("heritability")],
             c_mean_tol_ceil;
             fecund_idx_per_group=_fecund_idx_per_group,
-            sink_loc_ids=_sink_loc_ids
+            sink_loc_ids=_sink_loc_ids,
+            apply_allee_effect=apply_allee_effect
         )
 
         # Coral aquaculture
