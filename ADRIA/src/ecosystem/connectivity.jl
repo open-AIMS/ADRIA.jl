@@ -138,7 +138,9 @@ function location_connectivity(
 
     conn = DataCube(extracted_conn; Source=loc_ids, Sink=loc_ids)
 
-    @assert all(0.0 .<= conn .<= 1.0) "Connectivity data not scaled between 0 - 1"
+    # Check the backing matrix, not the YAXArray: the first YAXArrays broadcast in a
+    # process costs ~16 s of JIT compilation, and the matrix check is equivalent.
+    @assert all(0.0 .<= extracted_conn .<= 1.0) "Connectivity data not scaled between 0 - 1"
 
     return (conn=conn, truncated=invalid_ids, loc_ids=loc_ids)
 end
