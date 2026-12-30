@@ -533,24 +533,56 @@ end
         tp::SparseMatrixCSC{F},
         settlers::AbstractMatrix{F},
         fecundity_per_m²::AbstractMatrix{F},
-        h²::F
+        h²::F,
+        tol_ceil::AbstractArray{F,3};
+        fecund_idx_per_group::Vector{Vector{Int64}},
+        sink_loc_ids::Vector{Int64},
+        apply_allee_effect::Bool=true
     )::Nothing where {F<:Float64}
+
+Set the mean heat tolerance of the new settler cohort (size class 1) at each sink location
+to the mean tolerance of the larvae that arrive there.
+
+For each sink location and functional group, source locations are weighted by their
+connectivity to the sink times their larval output,
+
+    weight(source → sink) = tp[source, sink] × larval_output[group, source]
+
+where `larval_output` is the sum over reproductive size classes of coral cover times
+`fecundity_per_m²`, scaled by the source's habitable area `k_area` and by the Allee effect
+at the source (`allee_effect` of its total cover). This is the same quantity that
+`fecundity_scope!` adds to the larval pool.
+The inherited tolerance is the weighted mean, over sources, of each source's mean breeders'
+tolerance (`breeders` applied per size class and averaged by cover), whether or not
+settlers recruited at the source itself. Sources with no larval output have zero weight and
+do not dilute the mean; this follows ReefMod-GBR, which draws parents in proportion to
+connectivity and larval output.
+
+Where no larvae of a group reach a sink (all weights zero), or no settlers of that group
+recruited there, the cohort's tolerance is left unchanged. Finally, `c_mean_t` is capped at
+`tol_ceil`.
 
 # Arguments
 - `c_mean_t_1` : Mean of heat tolerance distribution at t-1 for each functional group,
 size class and location.
 - `c_mean_t` : Mean of heat tolerance distribution at t for each functional group,
-size class and location.
-- `C_cover_t` : Coral cover at timestep t.
-- `k_area` : Coral habitable available at each location (`k` value) in either relative or
-absolute units.
-- `tp` : Connectivity matrix.
+size class and location. Size class 1 is updated in place.
+- `C_cover_t` : Coral cover (relative to `k_area`) at timestep t.
+- `k_area` : Habitable area at each location (`k` value) in either relative or absolute
+units. Source weights scale with it, so its units only matter relative to other locations.
+- `tp` : Transition probability matrix (source rows, sink columns).
 - `settlers` : Recruitment cover matrix for each functional group (rows) and locations (cols).
-- `fecundity_per_m²` : Fecundity in number of corals per area (in m²) each functional group.
-- `h²`      : Heritability parameter.
-- `tol_ceil`: Per-(group, size, location) tolerance ceiling (initial mean + HEAT_UB).
-  Applied as a hard cap to `c_mean_t` after settler tolerances are written, preventing
-  connectivity-driven drift from compounding across timesteps beyond the initial ceiling.
+- `fecundity_per_m²` : Larvae produced per m² of coral for each functional group (rows)
+and size class (cols).
+- `h²` : Heritability parameter.
+- `tol_ceil` : Per-(group, size, location) tolerance ceiling (initial mean + HEAT_UB).
+Applied as a hard cap to `c_mean_t` after settler tolerances are written, preventing
+connectivity-driven drift from compounding across timesteps beyond the initial ceiling.
+- `fecund_idx_per_group` : Indices of reproductive size classes for each functional group.
+- `sink_loc_ids` : Locations that can receive settlers (`k_area > 0`).
+Both are loop-invariant: callers running many timesteps should compute them once.
+- `apply_allee_effect` : Whether larval output is suppressed at low cover, as in
+`fecundity_scope!`. Must match the setting used for the larval pool.
 """
 function settler_DHW_tolerance!(
     c_mean_t_1::AbstractArray{F,3},
@@ -565,36 +597,41 @@ function settler_DHW_tolerance!(
     fecund_idx_per_group::Vector{Vector{Int64}}=[
         findall(fecundity_per_m²[grp, :] .> 0.0) for grp in axes(c_mean_t_1, 1)
     ],
-    sink_loc_ids::Vector{Int64}=findall(k_area .> 0.0)
+    sink_loc_ids::Vector{Int64}=findall(k_area .> 0.0),
+    apply_allee_effect::Bool=true
 )::Nothing where {F<:Float64}
     groups, _, locs = axes(c_mean_t_1)
     n_groups = length(groups)
     n_locs = length(locs)
 
     # Reproductive size classes differ between functional groups
-    # (`fecund_idx_per_group` and `sink_loc_ids` are loop-invariant: callers running many
-    # timesteps should pass them in to avoid recomputing them each step)
     max_n_fecund = maximum(length, fecund_idx_per_group)
-    c_mean_settlers = zeros(n_groups, n_locs)       # will be the next c_mean_t[:,1,:]
+    c_mean_settlers = zeros(n_groups, n_locs)  # mean breeders' tolerance of each source
+    larval_output = zeros(n_groups, n_locs)    # relative larval output of each source
 
     # Caches for the offspring c_mean and the cover-proportion weights of the reproductive
     # size classes (reused each iteration to avoid reallocating)
     c_mean_per_size_buf::Vector{Float64} = zeros(Float64, max_n_fecund)
     w_buf::Vector{Float64} = zeros(Float64, max_n_fecund)
 
-    pos_settlers_loc_idx = findall(vec(sum(settlers; dims=1)) .> 0)
-    for loc in pos_settlers_loc_idx
+    for loc in locs
+        allee = apply_allee_effect ? allee_effect(sum(@view(C_cover_t[:, :, loc]))) : 1.0
         for grp in groups
             fecund_idx = fecund_idx_per_group[grp]
             isempty(fecund_idx) && continue
 
-            @views cover_col = C_cover_t[grp, fecund_idx, loc]
-            cover_sum = sum(cover_col)
-            (cover_sum == 0) ? continue : 0
+            output = 0.0
+            for sz in fecund_idx
+                output += C_cover_t[grp, sz, loc] * fecundity_per_m²[grp, sz]
+            end
+            output *= k_area[loc] * allee
+            output > 0.0 || continue
+            larval_output[grp, loc] = output
 
+            @views cover_col = C_cover_t[grp, fecund_idx, loc]
             w_view = @view w_buf[1:length(fecund_idx)]
             c_mean_per_size = @view c_mean_per_size_buf[1:length(fecund_idx)]
-            w_view .= cover_col ./ cover_sum
+            w_view .= cover_col ./ sum(cover_col)
             w = StatsBase.weights(w_view)
             @views c_mean_per_size .= breeders.(
                 c_mean_t_1[grp, fecund_idx, loc],
@@ -616,38 +653,25 @@ function settler_DHW_tolerance!(
         end
 
         col_range = nzrange(tp, sink_loc)
-        if isempty(col_range)
-            continue
-        end
-
-        # Calculate sum of weights (connectivity strength) to normalize
-        # We perform the summation over the column manually to avoid allocating a view
-        sum_tp::F = 0.0
-        for k in col_range
-            sum_tp += vals[k]
-        end
-
-        if sum_tp == 0.0
-            continue
-        end
-
-        inv_sum_tp::F = 1.0 / sum_tp
 
         for grp in groups
             if sink_settlers[grp] == 0.0
                 continue
             end
 
-            recruit_μ::F = 0.0
-
-            # Fused loop: Iterate over sources (non-zeros in TP column)
+            weight_sum::F = 0.0
+            weighted_μ::F = 0.0
             for k in col_range
                 src = rows[k]
-                w = vals[k] * inv_sum_tp
-                recruit_μ += c_mean_settlers[grp, src] * w
+                weight = vals[k] * larval_output[grp, src]
+                weight_sum += weight
+                weighted_μ += weight * c_mean_settlers[grp, src]
             end
 
-            c_mean_t[grp, 1, sink_loc] = recruit_μ
+            # No larvae of this group reach the sink: keep the existing tolerance
+            weight_sum > 0.0 || continue
+
+            c_mean_t[grp, 1, sink_loc] = weighted_μ / weight_sum
         end
     end
 
