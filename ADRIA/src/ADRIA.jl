@@ -18,10 +18,8 @@ using
     CSV,
     DataFrames,
     Distributed,
-    FileIO,
     GeoInterface,
     Graphs,
-    ImageIO,
     NetCDF,
     SimpleWeightedGraphs,
     Zarr
