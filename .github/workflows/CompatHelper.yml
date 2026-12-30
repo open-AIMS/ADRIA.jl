@@ -3,14 +3,29 @@ on:
   schedule:
     - cron: 0 0 * * 1
   workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
 jobs:
   CompatHelper:
     runs-on: ubuntu-latest
     steps:
+      # `ubuntu-latest` no longer ships Julia, so it must be installed explicitly.
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1'
       - name: Pkg.add("CompatHelper")
         run: julia -e 'using Pkg; Pkg.add("CompatHelper")'
+      # This is a monorepo with no root Project.toml: each package directory is listed
+      # in `subdirs` so that CompatHelper reads its Project.toml and opens bump PRs
+      # against the default branch (main). For ADRIAanalysis/ADRIAviz this includes the
+      # `ADRIA` compat entry, which is bumped (e.g. "0.19, ..., 0.22" -> "..., 0.23")
+      # once a new ADRIA release is registered in General.
       - name: CompatHelper.main()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # SSH key so that PRs opened by CompatHelper trigger CI (PRs opened with
+          # GITHUB_TOKEN alone do not).
           COMPATHELPER_PRIV: ${{ secrets.DOCUMENTER_KEY }}
-        run: julia -e 'using CompatHelper; CompatHelper.main()'
+        run: |
+          julia -e 'using CompatHelper; CompatHelper.main(; subdirs=["ADRIA", "ADRIAanalysis", "ADRIAviz", "ADRIAinterfaces"])'
