@@ -13,7 +13,6 @@ using ImageIO, GeoInterface
 
 import GeoMakie.GeoJSON.FeatureCollection as FC
 
-using ADRIA.FileIO: FileIO
 using ADRIA
 using ADRIA:
     ResultSet, model_spec
