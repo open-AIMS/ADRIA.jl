@@ -1,7 +1,7 @@
 name = "ADRIA"
 uuid = "7dc409a7-fbe5-4c9d-b3e2-b0c19a6ba600"
-authors = ["Takuya Iwanaga", "Rose Crocker", "Pedro Ribeiro de Almeida", "Ken Anthony", "Arlo White", "Daniel Tan", "Benjamin Grier", "Peter Baker"]
 version = "0.23.0"
+authors = ["Takuya Iwanaga", "Rose Crocker", "Pedro Ribeiro de Almeida", "Ken Anthony", "Arlo White", "Daniel Tan", "Benjamin Grier", "Peter Baker"]
 
 [deps]
 ADRIAIndicators = "05ad51df-066f-4748-8c47-f6b67db83211"
@@ -61,8 +61,11 @@ Zarr = "0a941bbe-ad1d-11e8-39d9-ab76183a1d99"
 [weakdeps]
 BlackBoxOptim = "a134a8b2-14d6-55f6-9291-3336d3ab0209"
 
+[sources.ADRIAinterfaces]
+path = "../ADRIAinterfaces"
+
 [compat]
-ADRIAIndicators = "0.2.1"
+ADRIAIndicators = "0.2.1, 0.4"
 ADRIAinterfaces = "0.3"
 Aqua = "0.8, 0.9"
 ArchGDAL = "0.9, 0.10"
@@ -134,6 +137,3 @@ WGLMakie = "276b4fcb-3e11-5398-bf8b-a0c2d153d008"
 
 [targets]
 test = ["Aqua", "InteractiveUtils", "WGLMakie", "GeoMakie", "GraphMakie", "Test", "IterTools"]
-
-[sources]
-ADRIAinterfaces = {path = "../ADRIAinterfaces"}
