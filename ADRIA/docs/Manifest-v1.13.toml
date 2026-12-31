@@ -23,7 +23,7 @@ version = "0.2.1"
 deps = ["ADRIA", "Bootstrap", "Clustering", "DataEnvelopmentAnalysis", "DataFrames", "Distances", "Distributions", "HypothesisTests", "Logging", "PrecompileTools", "Random", "StableRNGs", "StaticArrays", "Statistics", "StatsBase", "YAXArrays"]
 path = "../../ADRIAanalysis"
 uuid = "bc4d0ea8-6565-4397-854d-28474bf8c6b3"
-version = "0.2.1"
+version = "0.2.2"
 
     [deps.ADRIAanalysis.extensions]
     ADRIAanalysisRulesExt = ["SIRUS", "MLJ"]
