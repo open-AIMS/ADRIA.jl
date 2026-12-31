@@ -3,11 +3,18 @@ on:
   schedule:
     - cron: 0 0 * * 1
   workflow_dispatch:
+  # Run straight after TagBot, i.e. right after a release has been registered in General
+  # and tagged, instead of waiting for the next scheduled run.
+  workflow_run:
+    workflows: [TagBot]
+    types: [completed]
 permissions:
   contents: write
   pull-requests: write
 jobs:
   CompatHelper:
+    # TagBot runs that were skipped or failed do not need a CompatHelper run.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       # `ubuntu-latest` no longer ships Julia, so it must be installed explicitly.

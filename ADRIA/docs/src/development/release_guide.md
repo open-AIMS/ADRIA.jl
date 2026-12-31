@@ -86,8 +86,8 @@ release of both. Most of this is automated:
 
 1. Release ADRIA as above and wait for it to be registered in General (AutoMerge waits 15
    minutes for new versions of existing packages) and tagged by TagBot.
-2. The weekly CompatHelper workflow (`CompatHelper.yml`, or run it manually) opens one PR
-   per package that adds the new ADRIA version to the `ADRIA` compat entry and bumps the
+2. The CompatHelper workflow (`CompatHelper.yml`) runs after TagBot completes, weekly on
+   Mondays, or manually, and opens one PR per package that adds the new ADRIA version to the `ADRIA` compat entry and bumps the
    package's patch version (`bump_version`). CI runs against the in-tree ADRIA (`[sources]`),
    so it does not check the registered ADRIA; review the diff and merge.
    The manifests' own-version lines are not updated by CompatHelper. Update them in a
