@@ -1,6 +1,6 @@
 name = "ADRIAviz"
 uuid = "a7bb1955-b5ed-4954-ba3d-ac9734139a95"
-version = "0.2.1"
+version = "0.2.2"
 authors = ["open-AIMS contributors"]
 
 [deps]
@@ -33,8 +33,8 @@ Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 PlotlyBase = "a03496cd-edff-5a9b-9e67-9cda94a718b5"
 PlotlyKaleido = "f2990250-8cf9-495f-b13a-cce12b45703c"
 
-[sources]
-ADRIA = {path = "../ADRIA"}
+[sources.ADRIA]
+path = "../ADRIA"
 
 [extensions]
 ADRIAvizMakieExt = ["Makie", "GeoMakie", "GraphMakie"]
@@ -57,7 +57,7 @@ ImageIO = "0.6"
 Makie = "0.22, 0.23, 0.24"
 NaturalEarth = "0.1"
 OrderedCollections = "1"
-PlotlyBase = "0.8"
+PlotlyBase = "0.8, 0.11"
 PlotlyKaleido = "2"
 PrecompileTools = "1"
 Reexport = "1"
