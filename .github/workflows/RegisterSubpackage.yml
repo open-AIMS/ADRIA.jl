@@ -18,7 +18,7 @@ on:
           - ADRIAanalysis
           - ADRIAviz
       notes:
-        description: Release notes (optional)
+        description: Release notes (optional; if empty, GitHub-generated notes are used)
         required: false
         type: string
 permissions:
@@ -39,6 +39,15 @@ jobs:
           if git ls-remote --exit-code --tags origin "refs/tags/$PKG-v$version" >/dev/null; then
             echo "::error::$PKG-v$version is already tagged; bump the version in $PKG/Project.toml first."
             exit 1
+          fi
+          if [ -z "$NOTES" ]; then
+            # GitHub-generated notes (merged PRs since the previous tag of this package).
+            # They cover the whole monorepo, not only $PKG. `@` is stripped from user names
+            # so that Registrator copying the notes into the General PR does not ping anyone.
+            prev=$(git ls-remote --tags --refs origin "refs/tags/$PKG-v*" | sed 's|.*refs/tags/||' | sort -V | tail -n 1)
+            args=(-f tag_name="$PKG-v$version" -f target_commitish="$GITHUB_SHA")
+            [ -n "$prev" ] && args+=(-f previous_tag_name="$prev")
+            NOTES=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body | sed -E 's/@([A-Za-z0-9])/\1/g')
           fi
           body="@JuliaRegistrator register subdir=$PKG"
           if [ -n "$NOTES" ]; then
