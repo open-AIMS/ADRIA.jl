@@ -3,11 +3,18 @@ on:
   schedule:
     - cron: 0 0 * * 1
   workflow_dispatch:
+  # Run straight after TagBot, i.e. right after a release has been registered in General
+  # and tagged, instead of waiting for the next scheduled run.
+  workflow_run:
+    workflows: [TagBot]
+    types: [completed]
 permissions:
   contents: write
   pull-requests: write
 jobs:
   CompatHelper:
+    # TagBot runs that were skipped or failed do not need a CompatHelper run.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       # `ubuntu-latest` no longer ships Julia, so it must be installed explicitly.
@@ -21,11 +28,23 @@ jobs:
       # against the default branch (main). For ADRIAanalysis/ADRIAviz this includes the
       # `ADRIA` compat entry, which is bumped (e.g. "0.19, ..., 0.22" -> "..., 0.23")
       # once a new ADRIA release is registered in General.
-      - name: CompatHelper.main()
+      #
+      # `bump_version` also raises the package's own patch version (0.x packages) in the
+      # same PR, so that merging it leaves the package ready to register (see the release
+      # guide). It applies to every compat PR for the listed subdirs, so it is enabled only
+      # for the packages that depend on ADRIA and are re-released when it changes; ADRIA and
+      # ADRIAinterfaces keep their versions bumped by hand.
+      - name: CompatHelper.main() (version bump)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # SSH key so that PRs opened by CompatHelper trigger CI (PRs opened with
           # GITHUB_TOKEN alone do not).
           COMPATHELPER_PRIV: ${{ secrets.DOCUMENTER_KEY }}
         run: |
-          julia -e 'using CompatHelper; CompatHelper.main(; subdirs=["ADRIA", "ADRIAanalysis", "ADRIAviz", "ADRIAinterfaces"])'
+          julia -e 'using CompatHelper; CompatHelper.main(; subdirs=["ADRIAanalysis", "ADRIAviz"], bump_version=true)'
+      - name: CompatHelper.main() (no version bump)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMPATHELPER_PRIV: ${{ secrets.DOCUMENTER_KEY }}
+        run: |
+          julia -e 'using CompatHelper; CompatHelper.main(; subdirs=["ADRIA", "ADRIAinterfaces"])'

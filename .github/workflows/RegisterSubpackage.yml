@@ -1,0 +1,56 @@
+name: RegisterSubpackage
+# Asks JuliaRegistrator to register one package of this monorepo, by commenting on the
+# current head of `main`. Run it after the version in the package's Project.toml has been
+# bumped on main (e.g. by merging a CompatHelper PR) and, for ADRIAanalysis/ADRIAviz,
+# after the ADRIA version they now allow is registered in General.
+# Registrator accepts registration comments from `github-actions[bot]`. TagBot.yml
+# then tags the release once the registry PR is merged.
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to register
+        required: true
+        type: choice
+        options:
+          - ADRIAinterfaces
+          - ADRIA
+          - ADRIAanalysis
+          - ADRIAviz
+      notes:
+        description: Release notes (optional; if empty, GitHub-generated notes are used)
+        required: false
+        type: string
+permissions:
+  contents: write
+jobs:
+  register:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comment on the head commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PKG: ${{ inputs.package }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$PKG/Project.toml" | head -n 1)
+          if git ls-remote --exit-code --tags origin "refs/tags/$PKG-v$version" >/dev/null; then
+            echo "::error::$PKG-v$version is already tagged; bump the version in $PKG/Project.toml first."
+            exit 1
+          fi
+          if [ -z "$NOTES" ]; then
+            # GitHub-generated notes: merged PRs since the previous tag of this package
+            # (`$PKG-v*`, highest version). They cover the whole monorepo, not only $PKG.
+            prev=$(git ls-remote --tags --refs origin "refs/tags/$PKG-v*" | sed 's|.*refs/tags/||' | sort -V | tail -n 1)
+            args=(-f tag_name="$PKG-v$version" -f target_commitish="$GITHUB_SHA")
+            [ -n "$prev" ] && args+=(-f previous_tag_name="$prev")
+            NOTES=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body)
+          fi
+          body="@JuliaRegistrator register subdir=$PKG"
+          if [ -n "$NOTES" ]; then
+            body="$body"$'\n\n'"Release notes:"$'\n\n'"$NOTES"
+          fi
+          echo "Registering $PKG v$version at $GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -f body="$body"
