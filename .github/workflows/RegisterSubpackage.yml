@@ -28,7 +28,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Comment on the head commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
